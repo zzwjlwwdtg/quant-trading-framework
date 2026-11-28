@@ -26,6 +26,34 @@ REPORT_PATH = Path(__file__).parent / "signals" / "trade_postmortem.md"
 POSTMORTEM_ARCHIVE = Path(__file__).parent / "signals" / "postmortem" / "archive.jsonl"
 
 
+def load_relative_strength_index(path: Path | None = None) -> dict:
+    """EVO-20261125-2: 按 order_id 索引 postmortem 归档里的 relative_strength 块.
+
+    与 load_entry_chain_index 对称; 只读 archive.jsonl 中由
+    trade_postmortem.compute_relative_strength 写入的相对强弱块.
+    供 report() 展示 tag 分布和检验计划要求的覆盖率统计.
+    """
+    p = Path(path or POSTMORTEM_ARCHIVE)
+    out: dict[str, dict] = {}
+    if not p.exists():
+        return out
+    try:
+        lines = p.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        try:
+            rec = json.loads(line)
+        except Exception:
+            continue
+        rs = rec.get("relative_strength")
+        oid = str(rec.get("order_id") or "")
+        if not oid or not isinstance(rs, dict):
+            continue
+        out[oid] = rs
+    return out
+
+
 def load_entry_chain_index(path: Path | None = None) -> dict:
     """EVO-20261123-1: 按 order_id 索引 postmortem 归档里的 entry_chain.
 
@@ -331,6 +359,23 @@ def report(trades: list[dict]):
         print(f"    有入场链条 {len(hit_ec)}/{total_ec} ({rate_ec:.0f}%); "
               f"probe规则建仓 {n_probe} 笔")
 
+    # EVO-20261125-2: 个股 vs 板块 vs SPY 相对强弱 tag 分布 (只读, 不参与归因)
+    rs_idx = load_relative_strength_index()
+    if rs_idx and with_sell_id:
+        print(f"\n  ── 相对强弱 tag 分布 (EVO-20261125-2, postmortem archive) ──")
+        rs_ok = [rs for oid in [t.get("exit_order_id") for t in with_sell_id]
+                 if oid and isinstance(rs_idx.get(oid), dict)
+                 for rs in [rs_idx[oid]] if rs.get("status") == "ok"]
+        total_stops = len(with_sell_id)
+        coverage = len(rs_ok) / total_stops * 100 if total_stops else 0.0
+        print(f"    RS 计算成功 {len(rs_ok)}/{total_stops} ({coverage:.0f}%)")
+        tag_counts: dict = defaultdict(int)
+        for rs in rs_ok:
+            tag_counts[rs.get("tag", "unknown")] += 1
+        for tag, cnt in sorted(tag_counts.items(), key=lambda x: -x[1]):
+            pct = cnt / len(rs_ok) * 100 if rs_ok else 0.0
+            print(f"      {tag:<20} n={cnt} ({pct:.0f}%)")
+
     # EVO-20261014-2: 卖出结构化新闻覆盖率 (只是展示, 不参与归因 — 消息面不进决策)
     ns_idx = load_news_structured_index()
     if ns_idx and with_sell_id:
@@ -390,12 +435,145 @@ def report_execution_evidence():
     print(f"    验收：{result['acceptance_status']}")
 
 
+def backfill_relative_strength(
+    archive_path: Path | None = None,
+    out_path: Path | None = None,
+) -> dict:
+    """EVO-20261125-2: 对 postmortem archive 里的历史止损事件批量回算相对强弱.
+
+    检验计划:
+      (1) 板块映射缺失率 <10%
+      (2) 三类 tag 分布落 backtest_verdicts 供后续预注册
+      (3) 附 hindsight verdict 交叉统计 (若 '个股独立失败' 不合理率显著高则提供证据)
+    结果写 signals/backtest_verdicts/relative_strength_per_stop.json.
+    纯只读, 不改任何交易路径.
+    """
+    from datetime import timezone
+    from trade_postmortem import compute_relative_strength
+
+    archive = Path(archive_path or POSTMORTEM_ARCHIVE)
+    if not archive.exists():
+        return {"status": "skipped", "reason": "archive.jsonl 不存在"}
+
+    # 读取所有止损事件
+    stop_records = []
+    try:
+        for line in archive.read_text(encoding="utf-8").splitlines():
+            try:
+                rec = json.loads(line)
+            except Exception:
+                continue
+            tag = str(rec.get("tag") or "").upper()
+            if "STOP" not in tag:
+                continue
+            stop_records.append(rec)
+    except OSError as exc:
+        return {"status": "error", "reason": str(exc)}
+
+    results, n_skipped, n_error = [], 0, 0
+    for rec in stop_records:
+        oid = str(rec.get("order_id") or "")
+        ticker = rec.get("ticker") or ""
+        ts_str = rec.get("ts") or ""
+        # 已有有效 RS 则直接复用
+        existing_rs = rec.get("relative_strength")
+        if isinstance(existing_rs, dict) and existing_rs.get("status") == "ok":
+            rs = existing_rs
+        else:
+            try:
+                stop_ts = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+            except (ValueError, AttributeError):
+                n_skipped += 1
+                continue
+            rs = compute_relative_strength(ticker, stop_ts)
+        status = rs.get("status", "skipped")
+        if status == "error":
+            n_error += 1
+        elif status == "skipped":
+            n_skipped += 1
+        # hindsight verdict (来自 AI 复盘结果)
+        analysis = rec.get("analysis") or {}
+        hindsight = analysis.get("hindsight") if isinstance(analysis, dict) else None
+        verdict = (hindsight.get("verdict") if isinstance(hindsight, dict) else None) or "unknown"
+        results.append({
+            "order_id":         oid,
+            "ticker":           ticker,
+            "ts":               ts_str,
+            "rs_status":        status,
+            "tag":              rs.get("tag")         if status == "ok" else None,
+            "sector_etf":       rs.get("sector_etf")  if status == "ok" else None,
+            "stock_vs_sector":  (rs.get("checkpoints") or {}).get("T-0", {}).get("stock_vs_sector"),
+            "sector_vs_spy":    (rs.get("checkpoints") or {}).get("T-0", {}).get("sector_vs_spy"),
+            "hindsight_verdict": verdict,
+            "rs_detail":        rs,
+        })
+
+    n_total  = len(results)
+    n_ok     = sum(1 for r in results if r["rs_status"] == "ok")
+    # 板块映射缺失率 (skipped 中含退化情况, 单独统计映射缺失)
+    n_missing_mapping = sum(
+        1 for r in results
+        if r["rs_status"] == "skipped" and r.get("rs_detail", {}).get("reason", "").startswith("板块 ETF 映射退化")
+    )
+    missing_rate = (n_total - n_ok) / n_total if n_total else 0.0
+
+    # tag 分布
+    tag_dist: dict = {}
+    for r in results:
+        if r["rs_status"] == "ok":
+            t = r["tag"] or "unknown"
+            tag_dist[t] = tag_dist.get(t, 0) + 1
+
+    # tag × hindsight 交叉
+    tag_hindsight: dict = {}
+    for r in results:
+        if r["rs_status"] != "ok":
+            continue
+        t = r["tag"] or "unknown"
+        v = r["hindsight_verdict"]
+        grp = tag_hindsight.setdefault(t, {"合理": 0, "不合理": 0, "难判断": 0, "unknown": 0})
+        grp[v if v in grp else "unknown"] += 1
+
+    out: dict = {
+        "proposal":    "EVO-20261125-2",
+        "read_only":   True,
+        "run_at":      datetime.now(timezone.utc).isoformat(),
+        "sample": {
+            "n_stops_found":       n_total,
+            "n_rs_ok":             n_ok,
+            "n_rs_skipped":        n_skipped,
+            "n_rs_error":          n_error,
+            "n_missing_mapping":   n_missing_mapping,
+            "missing_rate":        round(missing_rate, 3),
+            "mapping_missing_lt10pct": missing_rate < 0.10,
+        },
+        "tag_distribution":  tag_dist,
+        "hindsight_by_tag":  tag_hindsight,
+        "records":           results,
+        "publication_authorized": False,
+    }
+
+    dest = Path(out_path or (
+        Path(__file__).resolve().parent / "signals" / "backtest_verdicts"
+        / "relative_strength_per_stop.json"
+    ))
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"[RS backfill] 止损事件={n_total}  RS成功={n_ok}  缺失率={missing_rate:.1%}  写入: {dest}")
+    for tag, cnt in sorted(tag_dist.items(), key=lambda x: -x[1]):
+        print(f"  {tag:<24} n={cnt}")
+    return out
+
+
 def main():
     events = load_log()
     if not events:
         print("❌ signals/trade_log.jsonl 不存在或为空 — 等 trade 累积后再来")
         return 1
     trades = pair_trades(events)
+    if "--backfill-rs" in sys.argv:
+        backfill_relative_strength()
+        return 0
     report(trades)
     report_probe_veto_live(trades)
     report_execution_evidence()

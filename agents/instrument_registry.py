@@ -161,6 +161,10 @@ _REGISTRY: dict[str, Instrument] = {
     "US.GGLL":  Instrument("US.GGLL", "GGLL", "leveraged_etf", leverage=2.0,
                              price_proxy="US.GOOGL", sector_bucket="QQQ",
                              notes="2x GOOGL long"),
+    # EVO-20261125-2: 止损复盘里出现过但未注册的标的
+    "US.NXPI":  Instrument("US.NXPI", "NXPI", "equity",
+                             sector_bucket="SMH",
+                             notes="NXP Semiconductors; auto infotainment semi; EVO-20261125-2 止损复盘"),
 }
 
 
@@ -260,3 +264,25 @@ def leverage_factors_map() -> dict[str, float]:
     """Derived: {canonical → leverage} for all instruments with leverage != 1.0.
     供 config.LEVERAGE_FACTORS 迁移用."""
     return {i.canonical: i.leverage for i in _REGISTRY.values() if i.leverage != 1.0}
+
+
+def sector_etf_for(ticker: str) -> Optional[str]:
+    """返回该标的用于相对强弱分析的板块 ETF ticker (裸符号, 无市场前缀).
+
+    规则: sector_bucket 即板块 ETF 名 (SMH / QQQ / GLD / XLV …).
+    以下情况返回 None (退化或无意义):
+    - 标的本身就是该板块 ETF (XLV vs XLV, GLD vs GLD, SMH vs SMH …)
+    - sector_bucket == "SPY" (与大盘基准重复)
+    - 标的未注册 / sector_bucket 缺失
+
+    EVO-20261125-2: 只读复盘用, 不影响任何交易决策.
+    """
+    inst = get(ticker)
+    if inst is None or not inst.sector_bucket:
+        return None
+    sector_ticker = inst.sector_bucket          # e.g. "SMH", "QQQ", "XLV"
+    if sector_ticker == "SPY":
+        return None                             # 与 SPY 比较已在上层做
+    if inst.display == sector_ticker:           # 退化: 标的本身就是板块 ETF
+        return None
+    return sector_ticker
