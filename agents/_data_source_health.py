@@ -58,6 +58,10 @@ os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 #   }
 RETIRED_THRESHOLD_DAYS = 3
 
+# 暂时性 HTTP 错误码（网络抖动/服务端限速，不计入连续失败天数）
+# 429 = Too Many Requests, 5xx = 服务端异常；与 404 (Not Found) 语义不同
+TRANSIENT_STATUS_CODES: frozenset = frozenset({429, 500, 502, 503, 504})
+
 _logger = logging.getLogger(__name__)
 
 
@@ -224,6 +228,102 @@ def mark_many(
             now=now, path=path,
         )
     return out
+
+
+def classify_fetch_error(
+    symbol: str,
+    *,
+    http_status: Optional[int] = None,
+    routed_to: str = "yahoo",
+) -> dict:
+    """判断 404 / 暂时性故障 / 路由错误的类型（只读，不写状态文件）.
+
+    返回 {"error_type": str, "safe_for_yahoo": bool, "market": str|None}
+
+    error_type 枚举:
+      "routing_error" — 非美市场符号被路由到 Yahoo quoteSummary
+      "transient"     — 暂时性故障 (429/5xx)，不计入连续失败天数
+      "not_found"     — Yahoo 返回 HTTP 404（美股符号查不到）
+      "unknown"       — 状态码缺失或不在上述分类，保留 unknown 状态不强制标记
+
+    EVO-20261126-1: 供调用链核验用；单次 404 本身不能证明标的无效或供应商不可用。
+    """
+    try:
+        from data_feeds import is_yahoo_safe, infer_market
+        safe = is_yahoo_safe(symbol)
+        market = infer_market(symbol)
+    except Exception:
+        safe = True
+        market = None
+
+    if routed_to == "yahoo" and not safe:
+        return {"error_type": "routing_error", "safe_for_yahoo": False, "market": market}
+    if http_status is not None and http_status in TRANSIENT_STATUS_CODES:
+        return {"error_type": "transient", "safe_for_yahoo": safe, "market": market}
+    if http_status == 404:
+        return {"error_type": "not_found", "safe_for_yahoo": safe, "market": market}
+    return {"error_type": "unknown", "safe_for_yahoo": safe, "market": market}
+
+
+def record_fetch_error(
+    symbol: str,
+    *,
+    http_status: Optional[int] = None,
+    routed_to: str = "yahoo",
+    reason: str = "",
+    now: Optional[datetime] = None,
+    path: Optional[Path] = None,
+) -> dict:
+    """根据 HTTP 状态码和路由情况，选择正确的错误记录路径.
+
+    - routing_error: 走 record_routing_error()（threshold=1，一次即告警）
+    - transient:     不写入 retired_symbols.json（不累积 miss_days）
+    - not_found:     走 record_fetch_result(ok=False)
+    - unknown:       走 record_fetch_result(ok=False)，reason 加 "unknown:" 前缀
+
+    返回 {symbol, error_type, status, miss_days, newly_retired}
+
+    EVO-20261126-1: 确保暂时性故障不会误标 retired；
+    无法重现时保留 unknown 状态，不将问题标记为已解决。
+    """
+    info = classify_fetch_error(symbol, http_status=http_status, routed_to=routed_to)
+    etype = info["error_type"]
+
+    if etype == "routing_error":
+        result = record_routing_error(
+            symbol, source_attempted=routed_to,
+            reason=reason or "non_us_to_yahoo",
+            now=now, path=path,
+        )
+        result["error_type"] = "routing_error"
+        return result
+
+    if etype == "transient":
+        return {
+            "symbol": symbol,
+            "error_type": "transient",
+            "status": "transient",
+            "miss_days": None,
+            "newly_retired": False,
+        }
+
+    if etype == "not_found":
+        result = record_fetch_result(
+            symbol, ok=False,
+            reason=reason or f"http404_from_{routed_to}",
+            now=now, path=path,
+        )
+        result["error_type"] = "not_found"
+        return result
+
+    # unknown: 记录 miss 但保留 unknown 前缀，供后续核查
+    result = record_fetch_result(
+        symbol, ok=False,
+        reason=f"unknown:{reason}" if reason else "unknown_error",
+        now=now, path=path,
+    )
+    result["error_type"] = "unknown"
+    return result
 
 
 def record_routing_error(

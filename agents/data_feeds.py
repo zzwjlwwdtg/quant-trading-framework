@@ -85,6 +85,48 @@ def infer_market(ticker: str) -> str | None:
     return "US"
 
 
+def audit_yahoo_route(ticker: str) -> dict:
+    """审计 ticker 的 Yahoo 路由决策（只读，不发任何网络请求）.
+
+    返回 {
+        "ticker":         str,
+        "safe_for_yahoo": bool,
+        "source":         "yahoo" | "moomoo" | "unknown",
+        "market":         str | None,
+        "issues":         list[str],
+    }
+
+    用于在实际 fetch 前核查调用方路由是否正确，以及生成调用链审计日志。
+    issues 非空表示该符号不应走 Yahoo，应由调用方切换到正确数据源。
+
+    EVO-20261126-1: 供调用链核验用；不改变任何路由行为，仅报告路由决策。
+    """
+    safe = is_yahoo_safe(ticker)
+    source = get_datasource_for(ticker)
+    market = infer_market(ticker)
+    issues: list[str] = []
+
+    if not safe:
+        issues.append(
+            f"{ticker!r} 属于非美市场 (market={market}), "
+            "不应调用 Yahoo quoteSummary/download"
+        )
+    if source == "moomoo":
+        issues.append("正确路由为 moomoo_data, 不应走 Yahoo")
+    if source == "unknown":
+        issues.append(
+            f"{ticker!r} 格式不在白名单, 应走明确异常路径并记录 data_quality 事件"
+        )
+
+    return {
+        "ticker": ticker,
+        "safe_for_yahoo": safe,
+        "source": source,
+        "market": market,
+        "issues": issues,
+    }
+
+
 WATCHLIST = {
     "TQQQ":      "3x纳指",
     "SOXL":      "3x半导体",
