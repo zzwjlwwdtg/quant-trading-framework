@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -520,5 +520,305 @@ def audit_latest_signal_files(signals_dir: Path, max_age_hours: float = 36.0) ->
         "ignored_files": ignored_count,
         "checked_files": len(files),
         "files": files,
+    }
+
+
+# ── EVO-20261126-2: 按决策依赖梳理 critical 文件的影响范围 ────────────────────
+# 目的: 把 audit_latest_signal_files 列出的 critical 文件和已知消费者 /
+# 交易日志 / retired 登记簿关联起来, 回答 "这条 critical 到底影响了谁" 的问题.
+# 严格只读: 不改 order_data_gate, 不改交易规则, 不写登记簿, 只生成清单.
+# issue code → (关联字段, 下游消费者, 决策影响) 静态目录.
+# "消费者" 是读 signals/*_latest.json 的调用方 (grep 过 agents/); 每条都对应
+# 一个可核验的函数名, 方便 reviewer 直接定位.
+_ISSUE_IMPACT_CATALOG: dict[str, list[dict]] = {
+    "invalid_price": [
+        {"field": "market.price",
+         "module": "paper_trader",
+         "function": "_sync_pending_entry_for_decision",
+         "decision_impact": "pending BUY 入场价, current_price<=0 时跳过"},
+        {"field": "market.price",
+         "module": "auto_rebalance",
+         "function": "_load_prices_from_signals",
+         "decision_impact": "rebalance 读价来源"},
+        {"field": "market.price",
+         "module": "top_picks",
+         "function": "_load_signal",
+         "decision_impact": "dashboard top-N 展示/打分"},
+    ],
+    "missing_timestamp": [
+        {"field": "market.quote_ts|ts",
+         "module": "data_quality",
+         "function": "order_data_gate",
+         "decision_impact": "BUY fail-closed, SELL 保留豁免"},
+        {"field": "market.ts|mtime",
+         "module": "top_picks",
+         "function": "_load_signal",
+         "decision_impact": "新鲜度门槛, 过期直接剔除"},
+    ],
+    "future_timestamp": [
+        {"field": "market.quote_ts|ts",
+         "module": "data_quality",
+         "function": "order_data_gate",
+         "decision_impact": "BUY fail-closed, SELL 保留豁免"},
+    ],
+    "stale_price": [
+        {"field": "market.quote_ts|ts",
+         "module": "data_quality",
+         "function": "order_data_gate",
+         "decision_impact": "BUY fail-closed, SELL 保留豁免"},
+        {"field": "market.ts|mtime",
+         "module": "top_picks",
+         "function": "_load_signal",
+         "decision_impact": "mtime>N 小时的信号剔除"},
+    ],
+    "crossed_quote": [
+        {"field": "market.bid|ask",
+         "module": "data_quality",
+         "function": "assess_market_snapshot",
+         "decision_impact": "critical → allow_new_risk=False"},
+    ],
+    "invalid_rsi": [
+        {"field": "market.rsi_14",
+         "module": "strategy_runner",
+         "function": "SignalStrategy.get_signal",
+         "decision_impact": "RSI 维度无效, 决策输入损坏"},
+    ],
+    "invalid_json": [
+        {"field": "*",
+         "module": "notifier",
+         "function": "emit",
+         "decision_impact": "读侧统一失败, 当天该标的无信号可用"},
+    ],
+}
+
+
+def _bare_ticker_from_file(filename: str) -> str:
+    """`NVDA_latest.json` → `NVDA`; `US.NVDA_latest.json` → `NVDA`."""
+    tk = _ticker_from_signal_filename(filename)
+    return _bare_ticker(tk)
+
+
+def _load_retired_state_safe(path: Path | None = None) -> dict:
+    """封装 _data_source_health.load_retired_state, 读失败降级为空结构."""
+    try:
+        from _data_source_health import load_retired_state
+        return load_retired_state(path)
+    except Exception:
+        return {"symbols": {}}
+
+
+def _count_trade_log_hits(
+    trade_log_path: Path,
+    ticker_bare: str,
+    *,
+    since_days: int = 30,
+    sample_limit: int = 3,
+    now: datetime | None = None,
+) -> dict:
+    """扫 trade_log.jsonl 找 ticker 匹配的历史交易.
+
+    匹配 "US.NVDA" / "NVDA" 都算; 只统计非 dry_run 条目; 过去 since_days 天内.
+    返回 {hits, sample, has_log_file, scan_error}.
+    """
+    out = {"hits": 0, "sample": [], "has_log_file": False, "scan_error": None}
+    path = Path(trade_log_path)
+    if not path.exists():
+        return out
+    out["has_log_file"] = True
+    now = now or datetime.now(timezone.utc).astimezone()
+    try:
+        cutoff = (now - timedelta(days=since_days)).astimezone(timezone.utc)
+    except Exception:
+        cutoff = None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except Exception:
+                    continue
+                if row.get("dry_run"):
+                    continue
+                tk = str(row.get("ticker") or "")
+                if not tk:
+                    continue
+                # 匹配 "NVDA" / "US.NVDA" / "US.NVDA.*" 都算; ticker_bare 已去前缀.
+                tk_bare = tk[3:] if tk.startswith("US.") else tk
+                if tk_bare != ticker_bare:
+                    continue
+                if cutoff is not None:
+                    ts = row.get("ts")
+                    try:
+                        ts_dt = datetime.fromisoformat(
+                            str(ts).replace("Z", "+00:00"),
+                        )
+                        if ts_dt.tzinfo is None:
+                            ts_dt = ts_dt.replace(tzinfo=timezone.utc)
+                        if ts_dt < cutoff:
+                            continue
+                    except Exception:
+                        pass  # 时间解析失败仍计入, 不吞证据
+                out["hits"] += 1
+                if len(out["sample"]) < sample_limit:
+                    out["sample"].append({
+                        "ts": row.get("ts"),
+                        "ticker": tk,
+                        "side": row.get("side"),
+                        "order_id": row.get("order_id"),
+                        "decision_action": (row.get("decision") or {}).get("action"),
+                    })
+    except Exception as exc:
+        out["scan_error"] = f"{type(exc).__name__}: {exc}"
+    return out
+
+
+def inventory_critical_defects(
+    signals_dir: Path | str,
+    *,
+    now: datetime | None = None,
+    trade_log_path: Path | str | None = None,
+    retired_state_path: Path | str | None = None,
+    include_warning: bool = False,
+    trade_log_days: int = 30,
+) -> dict:
+    """生成 critical 文件的影响范围清单 (只读, 不改任何现有行为).
+
+    EVO-20261126-2 (2026-11-29): audit_latest_signal_files 只告诉我们 "有 N
+    个 critical 文件", 没说每个文件映射到哪个决策链. 本函数把文件级缺陷与
+    1) 字段级 issues (复用 assess_market_snapshot 已有的 code), 2) 静态消费
+    者目录 (grep 过 agents/*.py 得到的 _latest.json 读者), 3) trade_log 中
+    真实交易证据, 4) retired 登记簿的首/最近 miss 日期 串起来, 产出一个
+    可核验的清单. 回答 "critical 优先修哪个" 的问题, 不自动修, 不改交易.
+
+    影响分类:
+      · confirmed - 消费链已知 + trade_log 近窗期内有交易证据
+      · possible  - 消费链已知 + trade_log 无证据 (但可能影响 dashboard/研究)
+      · unknown   - issue code 不在静态目录内 (如 invalid_json 之外的新 code)
+                    或 trade_log 不可用 → 无法下判断
+
+    参数:
+      signals_dir        signals/ 目录
+      trade_log_path     默认 signals_dir/trade_log.jsonl
+      retired_state_path 默认 signals_dir/retired_symbols.json
+      include_warning    默认 False, 只清点 critical; True 时同时列 warning
+      trade_log_days     交易证据扫描窗口 (日), 默认 30 天
+    """
+    now = now or datetime.now(timezone.utc).astimezone()
+    signals_dir = Path(signals_dir)
+    trade_log_path = Path(trade_log_path) if trade_log_path else (
+        signals_dir / "trade_log.jsonl"
+    )
+    retired_state_path = Path(retired_state_path) if retired_state_path else None
+    retired_state = _load_retired_state_safe(retired_state_path)
+    retired_symbols = retired_state.get("symbols") or {}
+    audit = audit_latest_signal_files(signals_dir)
+    target_statuses = {"critical"}
+    if include_warning:
+        target_statuses.add("warning")
+
+    defects: list[dict] = []
+    confirmed = possible = unknown = 0
+    for entry in audit.get("files", []):
+        if entry.get("status") not in target_statuses:
+            continue
+        filename = entry.get("file") or ""
+        ticker_bare = _bare_ticker_from_file(filename)
+        issues = entry.get("issues") or []
+        # 把每条 issue code 展开到字段/消费者/决策影响三元组.
+        consumers_by_issue: list[dict] = []
+        unmapped_codes: list[str] = []
+        for issue in issues:
+            code = str(issue.get("code") or "")
+            mapping = _ISSUE_IMPACT_CATALOG.get(code)
+            if mapping:
+                consumers_by_issue.append({
+                    "code": code,
+                    "level": issue.get("level"),
+                    "message": issue.get("message"),
+                    "consumers": [dict(c) for c in mapping],
+                })
+            else:
+                unmapped_codes.append(code)
+                consumers_by_issue.append({
+                    "code": code,
+                    "level": issue.get("level"),
+                    "message": issue.get("message"),
+                    "consumers": [],
+                })
+        # retired 登记簿里可能有 watching/retired 态的 first/last miss 日期;
+        # 这是我们唯一能复用的"历史首次/最近出现时间"信号源.
+        retired_meta_candidates = (
+            retired_symbols.get(ticker_bare),
+            retired_symbols.get(f"US.{ticker_bare}"),
+        )
+        retired_meta: dict = {}
+        for cand in retired_meta_candidates:
+            if isinstance(cand, dict):
+                retired_meta = cand
+                break
+        first_seen = retired_meta.get("first_miss_date")
+        last_seen = retired_meta.get("last_miss_date")
+        # 交易证据: 过去 trade_log_days 天内 ticker 是否有真实非 dry_run 成交.
+        log_evidence = _count_trade_log_hits(
+            trade_log_path, ticker_bare,
+            since_days=trade_log_days, now=now,
+        )
+        evidence_gaps: list[str] = []
+        if unmapped_codes:
+            evidence_gaps.append(
+                "unmapped_issue_codes:" + ",".join(sorted(set(unmapped_codes)))
+            )
+        if not first_seen and not last_seen:
+            evidence_gaps.append("no_retired_timeline")
+        if not log_evidence["has_log_file"]:
+            evidence_gaps.append("trade_log_missing")
+        if log_evidence.get("scan_error"):
+            evidence_gaps.append("trade_log_scan_error")
+        has_known_consumer = any(c["consumers"] for c in consumers_by_issue)
+        # 分类规则:
+        #   - 没有任何已知消费链 或 trade_log 不可用 → unknown
+        #   - 有消费链 + trade_log 近窗期有记录 → confirmed
+        #   - 有消费链 + trade_log 无记录 → possible
+        if not has_known_consumer:
+            impact_class = "unknown"
+            unknown += 1
+        elif not log_evidence["has_log_file"] or log_evidence.get("scan_error"):
+            impact_class = "unknown"
+            unknown += 1
+        elif log_evidence["hits"] > 0:
+            impact_class = "confirmed"
+            confirmed += 1
+        else:
+            impact_class = "possible"
+            possible += 1
+        defects.append({
+            "file": filename,
+            "ticker": ticker_bare,
+            "status": entry.get("status"),
+            "issues": consumers_by_issue,
+            "retired_state": retired_meta.get("status"),
+            "first_seen": first_seen,
+            "last_seen": last_seen,
+            "trade_log_hits": log_evidence["hits"],
+            "trade_log_sample": log_evidence["sample"],
+            "trade_log_window_days": trade_log_days,
+            "impact_class": impact_class,
+            "evidence_gaps": evidence_gaps,
+        })
+
+    return {
+        "schema_version": 1,
+        "generated_at": now.isoformat(),
+        "signals_dir": str(signals_dir),
+        "trade_log_path": str(trade_log_path),
+        "trade_log_window_days": trade_log_days,
+        "total_defects": len(defects),
+        "confirmed_impact": confirmed,
+        "possible_impact": possible,
+        "unknown_impact": unknown,
+        "defects": defects,
     }
 

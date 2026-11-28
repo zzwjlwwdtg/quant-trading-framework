@@ -481,6 +481,31 @@ def check_point_in_time_and_signals() -> tuple[bool, str]:
         return False, f"point-in-time/信号审计失败: {e}"
 
 
+def check_defect_impact_inventory() -> tuple[bool, str]:
+    """EVO-20261126-2: 只读把 critical 文件按影响范围分桶 (confirmed/possible/unknown).
+
+    本函数不改任何数据或交易行为, 只把 audit 结果和消费者 / trade_log / retired
+    登记簿串起来汇报, 给人判断修复优先级. 没有 critical 文件时报 OK.
+    """
+    try:
+        from data_quality import inventory_critical_defects
+        base = Path(__file__).parent / "signals"
+        report = inventory_critical_defects(base)
+        total = report.get("total_defects", 0)
+        if total == 0:
+            return True, "无 critical 文件待梳理"
+        msg = (
+            f"critical={total} (confirmed={report.get('confirmed_impact', 0)}, "
+            f"possible={report.get('possible_impact', 0)}, "
+            f"unknown={report.get('unknown_impact', 0)})"
+        )
+        # confirmed>0 代表交易日志里能看到对应 ticker 的真实成交; 把它视为需要人工跟进的告警.
+        ok = report.get("confirmed_impact", 0) == 0
+        return ok, msg
+    except Exception as e:
+        return False, f"defect impact inventory 失败: {e}"
+
+
 def check_execution_audit() -> tuple[bool, str]:
     try:
         from execution_analytics import verify_execution_log
@@ -505,6 +530,7 @@ def main():
         ("校准文件",     check_calibration),
         ("HMM 状态",     check_hmm),
         ("PIT/信号质量", check_point_in_time_and_signals),
+        ("缺陷影响清单", check_defect_impact_inventory),
         ("执行审计链",   check_execution_audit),
     ]
     fail_count = 0
