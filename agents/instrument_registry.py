@@ -286,3 +286,41 @@ def sector_etf_for(ticker: str) -> Optional[str]:
     if inst.display == sector_ticker:           # 退化: 标的本身就是板块 ETF
         return None
     return sector_ticker
+
+
+def exchange_for(ticker: str) -> str:
+    """返回 ticker 所属交易所市场代码。优先从 registry 读，未注册则从格式推断。
+
+    返回值: "US" / "JP" / "TW" / "HK" / "SH" / "SZ" / "KR" / "AU" / "UNKNOWN"
+
+    用于调用链审计：在路由决策前确认符号已正确归类到目标市场，
+    与 data_feeds.infer_market 形成分层：registry → 格式推断。
+
+    EVO-20261126-1: 供 404 修复核验用；优先从 registry.exchange 字段读取，
+    保证 registry 内收录标的的市场分类单一源正确。
+    """
+    inst = get(ticker)
+    if inst is not None:
+        return inst.exchange
+    # registry 未收录 → 从 yfinance 格式或 openD 前缀推断
+    t = (ticker or "").upper().strip()
+    if not t:
+        return "UNKNOWN"
+    for pfx in ("US.", "HK.", "JP.", "TW.", "SH.", "SZ."):
+        if t.startswith(pfx):
+            return pfx.rstrip(".")
+    if t.endswith(".T"):
+        return "JP"
+    if t.endswith(".TW"):
+        return "TW"
+    if t.endswith(".HK"):
+        return "HK"
+    if t.endswith(".SS"):
+        return "SH"
+    if t.endswith(".SZ"):
+        return "SZ"
+    if t.endswith(".KS") or t.endswith(".KQ"):
+        return "KR"
+    if t.endswith(".AX"):
+        return "AU"
+    return "US"
