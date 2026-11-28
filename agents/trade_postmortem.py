@@ -736,6 +736,148 @@ def collect_news_structured_for(sell: dict, t: datetime, *, window_hours: float 
                 "error": str(e)[:200]}
 
 
+def compute_relative_strength(ticker: str, stop_ts: datetime) -> dict:
+    """EVO-20261125-2: 个股 vs 板块 ETF vs SPY 在 T-20..T-0 的累计收益相对强弱.
+
+    纯只读, 不改任何交易路径. review_one 在 live_fetch=True 时调用.
+    返回 checkpoints (T-20/T-10/T-5/T-0) + 差值 + 三类 tag.
+    板块映射退化或数据不足时返回 status=skipped.
+
+    三类 tag (基于 T-0 时的相对强弱差值, 阈值 ±3%):
+      个股独立失败板块仍强  — 板块相对 SPY 尚可, 个股单独下跌 (换马到板块 ETF 值得检验)
+      个股和板块一起输SPY  — 板块系统性跑输 SPY, 个股与板块高度同步 (换马无益)
+      个股跑输板块>板块跑输SPY — 板块本身跑输 SPY 且个股又在板块内额外跑输
+    """
+    try:
+        import yfinance as yf
+        import pandas as pd
+        import instrument_registry as ir
+    except ImportError as exc:
+        return {"proposal": "EVO-20261125-2", "read_only": True,
+                "status": "skipped", "reason": f"import error: {exc}"}
+
+    bare = ticker.replace("US.", "")
+    sector_etf = ir.sector_etf_for(ticker)
+    if sector_etf is None:
+        return {
+            "proposal": "EVO-20261125-2", "read_only": True,
+            "status": "skipped", "ticker": bare,
+            "reason": "板块 ETF 映射退化或缺失 (标的本身是板块/index ETF, 或未注册)",
+        }
+
+    # 多取约 40 个日历天确保覆盖 20 个交易日 + buffer
+    fetch_start = (stop_ts - timedelta(days=40)).date().isoformat()
+    fetch_end   = (stop_ts + timedelta(days=2)).date().isoformat()
+
+    closes: dict = {}
+    for sym in [bare, sector_etf, "SPY"]:
+        try:
+            df = yf.Ticker(sym).history(start=fetch_start, end=fetch_end,
+                                        interval="1d", auto_adjust=True)
+            if df.empty:
+                return {"proposal": "EVO-20261125-2", "read_only": True,
+                        "status": "skipped", "ticker": bare, "sector_etf": sector_etf,
+                        "reason": f"{sym} 价格数据为空"}
+            closes[sym] = df["Close"]
+        except Exception as exc:
+            return {"proposal": "EVO-20261125-2", "read_only": True,
+                    "status": "error", "ticker": bare,
+                    "reason": f"yfinance {sym}: {str(exc)[:120]}"}
+
+    try:
+        df_all = pd.DataFrame(closes).dropna()
+    except Exception as exc:
+        return {"proposal": "EVO-20261125-2", "read_only": True,
+                "status": "error", "ticker": bare,
+                "reason": f"数据对齐失败: {exc}"}
+
+    if len(df_all) < 2:
+        return {"proposal": "EVO-20261125-2", "read_only": True,
+                "status": "skipped", "ticker": bare, "sector_etf": sector_etf,
+                "reason": f"对齐后交易日数不足 ({len(df_all)})"}
+
+    # T-0 = 止损日当天或之前最近的可得收盘 (美东日期偏移估算)
+    et_date = (stop_ts - timedelta(hours=4)).date().isoformat()
+    idx_dates = [d.strftime("%Y-%m-%d") for d in df_all.index]
+    t0_iloc: int | None = None
+    for i in range(len(idx_dates) - 1, -1, -1):
+        if idx_dates[i] <= et_date:
+            t0_iloc = i
+            break
+    if t0_iloc is None:
+        return {"proposal": "EVO-20261125-2", "read_only": True,
+                "status": "skipped", "ticker": bare,
+                "reason": "止损日前无可用收盘数据"}
+
+    # T-20 锚窗口 (最多往前 20 个交易日)
+    start_iloc = max(0, t0_iloc - 20)
+    window = df_all.iloc[start_iloc: t0_iloc + 1]
+    n = len(window)
+    if n < 2:
+        return {"proposal": "EVO-20261125-2", "read_only": True,
+                "status": "skipped", "ticker": bare,
+                "reason": f"窗口数据不足 (n={n})"}
+
+    # 累计收益 (% 相对于 anchor = window.iloc[0])
+    anchor = window.iloc[0]
+    cum_pct = (window / anchor - 1.0) * 100.0
+
+    # 四个采样点: T-20 (anchor) / T-10 / T-5 / T-0
+    checkpoints: dict = {}
+    for label, days_back in (("T-20", None), ("T-10", 10), ("T-5", 5), ("T-0", 0)):
+        if days_back is None:
+            # T-20 anchor: 窗口第一点 (cum=0)
+            actual_iloc = 0
+            actual_days = n - 1
+        else:
+            actual_days = min(days_back, n - 1)
+            actual_iloc = n - 1 - actual_days
+        row = cum_pct.iloc[actual_iloc]
+        checkpoints[label] = {
+            "date":               window.index[actual_iloc].strftime("%Y-%m-%d"),
+            "actual_days_before_t0": actual_days,
+            "stock_cum_pct":      round(float(row[bare]),       2),
+            "sector_cum_pct":     round(float(row[sector_etf]), 2),
+            "spy_cum_pct":        round(float(row["SPY"]),      2),
+            "stock_vs_sector":    round(float(row[bare])       - float(row[sector_etf]), 2),
+            "sector_vs_spy":      round(float(row[sector_etf]) - float(row["SPY"]),      2),
+        }
+
+    # 三类 tag (基于 T-0 的差值)
+    alpha = checkpoints["T-0"]["stock_vs_sector"]  # 负 = 个股跑输板块
+    beta  = checkpoints["T-0"]["sector_vs_spy"]    # 负 = 板块跑输 SPY
+    THR = 3.0  # %
+
+    if beta < -THR:
+        if abs(alpha) < THR:
+            tag = "个股和板块一起输SPY"
+            tag_desc = "板块系统性跑输SPY, 个股与板块高度同步; 换马不改善, 应看大盘/宏观"
+        else:
+            tag = "个股跑输板块>板块跑输SPY"
+            tag_desc = "板块本身跑输SPY且个股在板块内额外跑输; 双重负向"
+    elif alpha < -THR:
+        tag = "个股独立失败板块仍强"
+        tag_desc = "板块相对SPY表现尚可, 个股独立下跌; 换马到同板块ETF值得检验"
+    else:
+        tag = "未显著跑输"
+        tag_desc = "止损时点相对强弱不显著"
+
+    return {
+        "proposal":            "EVO-20261125-2",
+        "read_only":           True,
+        "status":              "ok",
+        "ticker":              bare,
+        "sector_etf":          sector_etf,
+        "checkpoints":         checkpoints,
+        "tag":                 tag,
+        "tag_desc":            tag_desc,
+        "threshold_pct":       THR,
+        "window_trading_days": n,
+        "anchor_date":         window.index[0].strftime("%Y-%m-%d"),
+        "t0_date":             window.index[-1].strftime("%Y-%m-%d"),
+    }
+
+
 def shadow_signal_coverage(sell: dict) -> dict:
     """仅展示研究材料状态；缺少可核实历史快照时不推断信号。"""
     return {
@@ -781,6 +923,13 @@ def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
     banners = event_direction_banners(news_structured, sell.get("ticker", ""))
     # EVO-20261123-1: 只读入场链条 (不进 verdict 打分)
     entry_chain = load_entry_chain(sell)
+    # EVO-20261125-2: 个股 vs 板块 vs SPY 相对强弱 (live_fetch=False 时跳过)
+    relative_strength = (
+        compute_relative_strength(sell["ticker"], t)
+        if live_fetch else
+        {"proposal": "EVO-20261125-2", "read_only": True,
+         "status": "skipped", "reason": "live_fetch=False"}
+    )
     return {"order_id": sell["order_id"], "ticker": sell["ticker"], "qty": sell["qty"], "price": sell["price"],
             "ts": sell["decision_ts"], "tag": sell["tag"], "nature": classify_sell(sell["tag"], sell.get("decision")),
             "provider": provider, "status": status,
@@ -791,7 +940,8 @@ def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
             "news_evidence_summary": news_evidence_summary(news_structured),  # EVO-20261029-2
             "event_direction_banner": banners,                                # EVO-20261115-1
             "entry_chain": entry_chain,                                       # EVO-20261123-1
-            "shadow_signal_coverage": shadow_signal_coverage(sell),            # EVO-20261125-1
+            "shadow_signal_coverage": shadow_signal_coverage(sell),           # EVO-20261125-1
+            "relative_strength": relative_strength,                           # EVO-20261125-2
             "oversold_research": research_evidence,
             "reviewed_at": datetime.now(timezone.utc).isoformat()}
 
