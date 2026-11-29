@@ -27,6 +27,7 @@ API:
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -108,6 +109,110 @@ def list_verdicts_needing_review() -> list[dict]:
         except Exception:
             continue
     return stale
+
+
+# ── EVO-20261129-1: 超卖/反弹 narrative → verdict banner 匹配工具 ──────────────
+
+# 超卖/反弹/过热/反转/涉及指标关键词，用于 narrative 侧 & verdict 侧双向匹配
+_OVERSOLD_TOPIC_RE = re.compile(
+    r"\b(?:oversold|bounce|overheated|overbought|reversal)\b"
+    r"|超卖|反弹|过热|反转|消息反转|共振|★{2,}"
+    r"|\bRSI\b|\bCCI\b|\bBIAS\b|%B\b|\bBollinger\b",
+    re.I,
+)
+
+# 从文本里提取 EVO-id (EVO-YYYYMMDD-N 格式)
+_EVO_ID_RE = re.compile(r"EVO-\d{8}-\d+")
+
+
+def _verdict_passed_state(verdict_str: str) -> str:
+    """把 verdict 枚举映射为 banner 展示用的 passed / failed / inconclusive."""
+    if verdict_str == "pass":
+        return "passed"
+    if verdict_str in ("reject", "edge"):
+        return "failed"
+    return "inconclusive"
+
+
+def _extract_evo_id(verdict: dict) -> Optional[str]:
+    """从 verdict 的文本字段里提取 EVO-id; 找不到返回 None."""
+    for field in ("conclusion", "recommendation", "name"):
+        m = _EVO_ID_RE.search(str(verdict.get(field) or ""))
+        if m:
+            return m.group(0)
+    # 也检查 params 值
+    for val in (verdict.get("params") or {}).values():
+        m = _EVO_ID_RE.search(str(val))
+        if m:
+            return m.group(0)
+    return None
+
+
+def _extract_oos_n(verdict: dict) -> Optional[int]:
+    """从 verdict metrics 提取 OOS 样本数 (尝试多个常见字段名)."""
+    metrics = verdict.get("metrics") or {}
+    for key in ("n_oos", "oos_n", "n_independent", "n_valid", "n_trades", "sample_n", "n"):
+        val = metrics.get(key)
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
+            return int(val)
+    return None
+
+
+def find_oversold_related_verdicts(narrative_text: str) -> list[dict]:
+    """扫描 narrative 文本里的超卖/反弹/指标关键词, 返回主题匹配的 verdict 列表.
+
+    两端同时含关键词才算匹配: narrative 侧 AND verdict name/conclusion 侧.
+    没有匹配时返回空列表; 调用方应判断 narrative 是否含触发词再决定是否标 inconclusive.
+    纯只读, 不改 verdict 文件.
+    """
+    if not _OVERSOLD_TOPIC_RE.search(narrative_text):
+        return []
+    matched = []
+    for v in all_verdicts():
+        # name 里的下划线是词字符, \b 边界匹配失效; 替换为空格让词边界正常工作
+        searchable = " ".join([
+            str(v.get("name") or "").replace("_", " "),
+            str(v.get("conclusion") or ""),
+            str(v.get("recommendation") or ""),
+        ])
+        if _OVERSOLD_TOPIC_RE.search(searchable):
+            matched.append(v)
+    return matched
+
+
+def format_verdict_banner(verdict: dict) -> dict:
+    """把单个 verdict 格式化为 postmortem 展示用的 banner dict.
+
+    纯只读, 不改 verdict 文件.
+    """
+    name        = verdict.get("name", "unknown")
+    verdict_str = verdict.get("verdict", "inconclusive")
+    passed_st   = _verdict_passed_state(verdict_str)
+    evo_id      = _extract_evo_id(verdict) or "(no EVO-id)"
+    oos_n       = _extract_oos_n(verdict)
+    n_part      = f" OOS N={oos_n}" if oos_n is not None else ""
+    policy      = (
+        "该叙述有 OOS 支撑, 但均值差不证明个别卖出可避免"
+        if passed_st == "passed"
+        else "该叙述当前不构成止损例外理由"
+    )
+    banner_text = (
+        f"[research state] {evo_id} {name} = {passed_st}"
+        f" ({verdict_str}{n_part}), {policy}"
+    )
+    return {
+        "proposal":        "EVO-20261129-1",
+        "read_only":       True,
+        "verdict_name":    name,
+        "evo_id":          evo_id,
+        "verdict":         verdict_str,
+        "passed_state":    passed_st,
+        "oos_n":           oos_n,
+        "conclusion":      verdict.get("conclusion", ""),
+        "banner_text":     banner_text,
+        "run_at":          verdict.get("run_at", ""),
+        "should_integrate": verdict.get("should_integrate", False),
+    }
 
 
 def update_live_followup(name: str, live_followup: dict) -> Path:
