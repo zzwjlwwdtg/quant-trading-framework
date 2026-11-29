@@ -1,4 +1,7 @@
 """EVO-20261020-1：独立的预注册回测，不接入任何交易路径。
+EVO-20261129-2：在 shadow_records 里加 gate_consensus_bucket 字段，并在结果里输出
+per-bucket 止损率/盈亏/样本数明细表，供"双 veto 子集是否纳入 probe 入场"的预注册检验。
+只读扩展，不改预注册协议、不改接受标准、不改任何交易路径。
 
 输入为离线整理的历史触发事件，禁止用当前 AI / regime / 行情补历史。
 每条事件包含：
@@ -29,6 +32,93 @@ CHANGE_DESCRIPTION = (
     "不得修改 strategy_engine/decision_agent/paper_trader 的下单行为。"
     "回测通过后另提交易改动提案。"
 )
+
+
+# EVO-20261129-2: AI gate 共识桶 (与 _probe_veto_live_tracker 保持一致, 模块独立)
+_GATE_BUCKETS_RESEARCH: tuple[str, ...] = (
+    "both_veto",
+    "claude_only_veto",
+    "codex_only_veto",
+    "both_pass",
+    "unknown",
+)
+_GATE_VETO_VERDICTS = frozenset({"HOLD", "CAUTION"})
+_GATE_BUCKET_MIN_N  = 3  # N < 3 时标 insufficient_data
+
+
+def _classify_gate_bucket_from_event(event: dict) -> str:
+    """EVO-20261129-2: 从历史事件读取 AI gate 共识桶.
+
+    优先读 event["claude_gate"] (EVO-20261119-1 建仓快照扩展字段);
+    字段不存在时返回 'unknown'.
+    逻辑与 _probe_veto_live_tracker.classify_gate_consensus_bucket 对称.
+    """
+    gate = event.get("claude_gate") if isinstance(event, dict) else None
+    if not isinstance(gate, dict):
+        return "unknown"
+
+    provider = str(gate.get("provider") or "").lower()
+    verdict  = str(gate.get("verdict")  or "").upper()
+
+    if provider == "regime_bypass":
+        return "both_pass"
+
+    if gate.get("ai_gate_available") is False:
+        return "unknown"
+
+    channel_failures = gate.get("channel_failures") or []
+    if isinstance(channel_failures, list) and len(channel_failures) >= 2:
+        channels = {str(c.get("channel") or "").lower()
+                    for c in channel_failures if isinstance(c, dict)}
+        if "claude" in channels and "codex" in channels:
+            return "both_veto"
+
+    if verdict == "APPROVE":
+        return "both_pass"
+    if verdict not in _GATE_VETO_VERDICTS:
+        return "unknown"
+
+    if "claude" in provider:
+        return "claude_only_veto"
+    if "codex" in provider:
+        return "codex_only_veto"
+
+    return "unknown"
+
+
+def _gate_bucket_breakdown(rows: list[dict], horizon: str) -> dict:
+    """EVO-20261129-2: 对 shadow_records 中的 skip 事件按 gate_consensus_bucket 分桶聚合.
+
+    只统计 gate='skip' 的事件 (被 AI gate 过滤掉的建仓). 该子集与 results[period][horizon]
+    的 'skip' stats 对应, 但进一步按触发 veto 的 AI 通道细分.
+    返回: {bucket: {n, insufficient_data, avg_return, median_return, win_rate}}
+    """
+    from statistics import mean as _mean, median as _median
+    buckets: dict[str, list[float]] = {b: [] for b in _GATE_BUCKETS_RESEARCH}
+    for row in rows:
+        if row.get("gate") != "skip":
+            continue
+        b = row.get("gate_consensus_bucket") or "unknown"
+        if b not in buckets:
+            b = "unknown"
+        ret = row.get("returns", {}).get(horizon)
+        if ret is not None:
+            buckets[b].append(float(ret))
+
+    result = {}
+    for bucket, vals in buckets.items():
+        n = len(vals)
+        if n < _GATE_BUCKET_MIN_N:
+            result[bucket] = {"n": n, "insufficient_data": True}
+        else:
+            result[bucket] = {
+                "n":               n,
+                "insufficient_data": False,
+                "avg_return":      _mean(vals),
+                "median_return":   _median(vals),
+                "win_rate":        sum(v > 0 for v in vals) / n,
+            }
+    return result
 
 
 def _digest(value):
@@ -264,6 +354,8 @@ def evaluate(preregistration_path, events, *, observed_at, evidence_manifest):
                 "gate": "skip" if reasons else "pass",
                 "reasons": reasons, "returns": returns,
                 "evidence": event["evidence"],
+                # EVO-20261129-2: AI gate 共识桶 (读 event.claude_gate, 缺失时 "unknown")
+                "gate_consensus_bucket": _classify_gate_bucket_from_event(event),
             })
         except (KeyError, TypeError, ValueError, OverflowError) as exc:
             errors.append({"index": index, "reason": str(exc)})
@@ -299,6 +391,8 @@ def evaluate(preregistration_path, events, *, observed_at, evidence_manifest):
                 "baseline": _stats(baseline),
                 "filtered_cash_zero": _stats(filtered),
                 "criterion_a": a, "criterion_b": b,
+                # EVO-20261129-2: skip 事件按 gate_consensus_bucket 细分 (只读, 不改接受标准)
+                "gate_bucket_breakdown": _gate_bucket_breakdown(subset, horizon),
             }
     sufficient = not errors and all(
         results[p][h]["skip"]["n"] and results[p][h]["pass"]["n"]
