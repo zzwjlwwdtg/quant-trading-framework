@@ -9,7 +9,7 @@
   "should_integrate": false,
   "recommendation": "",
   "live_followup": {
-    "updated_at": "2026-11-29T22:00:38.531292+00:00",
+    "updated_at": "2026-11-29T22:18:00.110190+00:00",
     "live_stats": {
       "n": 11,
       "n_stop": 7,
@@ -43,6 +43,33 @@
       "threshold_hit_stop": null,
       "alpha": 0.05,
       "alert_message": "N=11 < 预注册最小样本 20, 暂不检验"
+    },
+    "bucket_stats": {
+      "both_veto": {
+        "n": 0,
+        "insufficient_data": true
+      },
+      "claude_only_veto": {
+        "n": 0,
+        "insufficient_data": true
+      },
+      "codex_only_veto": {
+        "n": 0,
+        "insufficient_data": true
+      },
+      "both_pass": {
+        "n": 0,
+        "insufficient_data": true
+      },
+      "unknown": {
+        "n": 11,
+        "insufficient_data": false,
+        "hit_stop_rate": 0.6364,
+        "avg_hold_days": 7.4,
+        "avg_pnl_pct": -3.2195,
+        "median_pnl_pct": -5.104,
+        "avg_pnl_usd": -561.12
+      }
     }
   }
 }

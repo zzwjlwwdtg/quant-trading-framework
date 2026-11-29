@@ -453,10 +453,15 @@ class RunTrackerTests(unittest.TestCase):
         self.assertFalse(result["deviation"]["min_n_met"])
 
     def test_result_has_expected_keys(self):
-        """run_tracker 返回结构检验 (只读: 不含下单 / 止损 / 黑名单字段)."""
+        """run_tracker 返回结构检验 (只读: 不含下单 / 止损 / 黑名单字段).
+
+        EVO-20261129-2: 新增 bucket_stats 字段.
+        """
         with patch("backtest_verdicts.update_live_followup"):
             result = pvt.run_tracker(self.ledger, self.log, verbose=False)
-        expected_keys = {"live_stats", "deviation", "alert_triggered", "samples_n"}
+        # EVO-20261129-2: bucket_stats 加入期望键集合
+        expected_keys = {"live_stats", "deviation", "alert_triggered", "samples_n",
+                         "bucket_stats"}
         self.assertEqual(set(result.keys()), expected_keys)
         # 返回值里不含任何下单 / 止损 / 黑名单字段
         for forbidden in ("order", "stop_price", "blacklist", "action", "side"):
@@ -479,9 +484,11 @@ class RunTrackerTests(unittest.TestCase):
                         "live_followup 应写入 backtest_verdicts 文件")
         data = json.loads(verdict_file.read_text(encoding="utf-8"))
         self.assertIn("live_followup", data)
-        self.assertIn("updated_at", data["live_followup"])
-        self.assertIn("live_stats",  data["live_followup"])
-        self.assertIn("deviation",   data["live_followup"])
+        self.assertIn("updated_at",    data["live_followup"])
+        self.assertIn("live_stats",    data["live_followup"])
+        self.assertIn("deviation",     data["live_followup"])
+        # EVO-20261129-2: bucket_stats 应写入 live_followup
+        self.assertIn("bucket_stats",  data["live_followup"])
 
 
 if __name__ == "__main__":
