@@ -622,6 +622,63 @@ def news_evidence_summary(news_structured: dict | None) -> dict:
     }
 
 
+# ── EVO-20261129-1: 超卖/反弹 narrative → verdict banner (只读) ────────────────
+def research_verdict_banners(analysis: dict | None) -> list[dict]:
+    """对 AI 复盘结果里含超卖/反弹/指标关键词的 narrative 自动挂 verdict banner.
+
+    纯只读, 不改任何交易路径, 不改 verdict 文件.
+    有 narrative 触发词且存在匹配 verdict → 返回对应 banner 列表.
+    有触发词但无匹配 verdict  → 返回单个 inconclusive 占位 banner.
+    无触发词                  → 返回空列表 (防误报).
+    """
+    if not isinstance(analysis, dict):
+        return []
+
+    # 收集所有 AI 输出的文本字段
+    parts: list[str] = []
+    for key in ("context", "reasons", "limitations", "hindsight"):
+        val = analysis.get(key)
+        if isinstance(val, str):
+            parts.append(val)
+        elif isinstance(val, (dict, list)):
+            parts.append(json.dumps(val, ensure_ascii=False))
+    combined = " ".join(parts)
+
+    try:
+        from backtest_verdicts import (  # noqa: PLC0415
+            find_oversold_related_verdicts,
+            format_verdict_banner,
+            _OVERSOLD_TOPIC_RE,
+        )
+    except Exception:
+        return []
+
+    matched = find_oversold_related_verdicts(combined)
+    if matched:
+        return [format_verdict_banner(v) for v in matched]
+
+    # 有触发词但无对应 verdict → inconclusive 占位
+    if _OVERSOLD_TOPIC_RE.search(combined):
+        return [{
+            "proposal":        "EVO-20261129-1",
+            "read_only":       True,
+            "verdict_name":    "(尚未注册的 oversold/bounce verdict)",
+            "evo_id":          "(no registered verdict)",
+            "verdict":         "inconclusive",
+            "passed_state":    "inconclusive",
+            "oos_n":           None,
+            "conclusion":      "",
+            "banner_text": (
+                "[research state] (no registered verdict) oversold-bounce = inconclusive"
+                " (尚无对应 backtest verdict), 该叙述当前不构成止损例外理由"
+            ),
+            "run_at":          "",
+            "should_integrate": False,
+        }]
+
+    return []
+
+
 # ── AI ───────────────────────────────────────────────────────────────────────
 def build_prompt(sell: dict, excerpt: list[str], news: list[dict], after_log: list[str], after_closes: list[dict],
                  *, research_evidence: dict | None = None,
@@ -930,6 +987,8 @@ def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
         {"proposal": "EVO-20261125-2", "read_only": True,
          "status": "skipped", "reason": "live_fetch=False"}
     )
+    # EVO-20261129-1: 超卖/反弹 narrative → verdict banner (只读, 不改决策)
+    verdict_banners = research_verdict_banners(parsed)
     return {"order_id": sell["order_id"], "ticker": sell["ticker"], "qty": sell["qty"], "price": sell["price"],
             "ts": sell["decision_ts"], "tag": sell["tag"], "nature": classify_sell(sell["tag"], sell.get("decision")),
             "provider": provider, "status": status,
@@ -942,6 +1001,7 @@ def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
             "entry_chain": entry_chain,                                       # EVO-20261123-1
             "shadow_signal_coverage": shadow_signal_coverage(sell),           # EVO-20261125-1
             "relative_strength": relative_strength,                           # EVO-20261125-2
+            "research_verdict_banner": verdict_banners,                       # EVO-20261129-1
             "oversold_research": research_evidence,
             "reviewed_at": datetime.now(timezone.utc).isoformat()}
 

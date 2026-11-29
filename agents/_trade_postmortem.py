@@ -109,6 +109,34 @@ def load_news_structured_index(path: Path | None = None) -> dict:
     return out
 
 
+def load_verdict_banner_index(path: Path | None = None) -> dict:
+    """EVO-20261129-1: 按 order_id 索引 postmortem 归档里的 research_verdict_banner.
+
+    与 load_relative_strength_index 对称; 只读 archive.jsonl 中由
+    trade_postmortem.research_verdict_banners 写入的 verdict banner 列表.
+    供 report() 展示超卖/反弹 narrative 的 verdict 覆盖率统计.
+    """
+    p = Path(path or POSTMORTEM_ARCHIVE)
+    out: dict[str, list] = {}
+    if not p.exists():
+        return out
+    try:
+        lines = p.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        try:
+            rec = json.loads(line)
+        except Exception:
+            continue
+        banners = rec.get("research_verdict_banner")
+        oid = str(rec.get("order_id") or "")
+        if not oid or not isinstance(banners, list):
+            continue
+        out[oid] = banners
+    return out
+
+
 def load_log() -> list:
     if not LOG_PATH.exists():
         return []
@@ -375,6 +403,22 @@ def report(trades: list[dict]):
         for tag, cnt in sorted(tag_counts.items(), key=lambda x: -x[1]):
             pct = cnt / len(rs_ok) * 100 if rs_ok else 0.0
             print(f"      {tag:<20} n={cnt} ({pct:.0f}%)")
+
+    # EVO-20261129-1: 超卖/反弹 narrative verdict banner 覆盖率 (只读, 不参与归因)
+    vb_idx = load_verdict_banner_index()
+    if vb_idx and with_sell_id:
+        print(f"\n  ── 超卖/反弹 verdict banner (EVO-20261129-1, postmortem archive) ──")
+        with_banners = [t for t in with_sell_id
+                        if t.get("exit_order_id") and vb_idx.get(t["exit_order_id"])]
+        total_vb = len(with_sell_id)
+        coverage_vb = len(with_banners) / total_vb * 100 if total_vb else 0.0
+        print(f"    含 banner 的复盘 {len(with_banners)}/{total_vb} ({coverage_vb:.0f}%)")
+        state_counts: dict = defaultdict(int)
+        for t in with_banners:
+            for b in vb_idx.get(t["exit_order_id"]) or []:
+                state_counts[b.get("passed_state", "unknown")] += 1
+        for state, cnt in sorted(state_counts.items(), key=lambda x: -x[1]):
+            print(f"      {state:<16} n={cnt}")
 
     # EVO-20261014-2: 卖出结构化新闻覆盖率 (只是展示, 不参与归因 — 消息面不进决策)
     ns_idx = load_news_structured_index()
