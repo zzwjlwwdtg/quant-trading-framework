@@ -523,6 +523,139 @@ def audit_latest_signal_files(signals_dir: Path, max_age_hours: float = 36.0) ->
     }
 
 
+def summarize_defect_closure(
+    inventory: dict,
+    checks: list[dict],
+    *,
+    repair_evidence: list[dict] | None = None,
+) -> dict:
+    """根据显式历史检查和修复证据生成只读闭环汇总。
+
+    checks 每条包含 file、code、checked_at、result 和 source；
+    result 只能为 critical、recovered 或 verified。verified 必须在同一
+    缺陷的修复证据之后，且 evidence_id 指向该证据。检查时间必须带时区。
+    缺陷键为文件名和 issue code；同一键复发沿用原缺陷时间线。
+    现有影响清单仅覆盖当前异常，不保存逐次检查或修复证据；调用方须提供
+    历史记录。缺少历史或复检结果时不会推断关闭。
+    """
+    from copy import deepcopy
+
+    def parse_time(value):
+        if not isinstance(value, str):
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return parsed.astimezone(timezone.utc) if parsed.tzinfo else None
+
+    def key_of(row):
+        if not isinstance(row, dict):
+            return None
+        filename, code = row.get("file"), row.get("code")
+        if not isinstance(filename, str) or not filename.strip():
+            return None
+        if not isinstance(code, str) or not code.strip():
+            return None
+        return filename, code
+
+    grouped = {}
+    for row in checks:
+        key = key_of(row)
+        if key:
+            grouped.setdefault(key, []).append(deepcopy(row))
+
+    evidence = {}
+    for row in repair_evidence or []:
+        key = key_of(row)
+        if key:
+            evidence.setdefault(key, []).append(deepcopy(row))
+
+    current = {}
+    for defect in inventory.get("defects", []):
+        if not isinstance(defect, dict) or not isinstance(defect.get("file"), str):
+            continue
+        for issue in defect.get("issues", []):
+            if not isinstance(issue, dict) or issue.get("level") != "critical":
+                continue
+            key = key_of({"file": defect["file"], "code": issue.get("code")})
+            if key:
+                current[key] = (defect, issue)
+
+    results = []
+    for key in sorted(set(grouped) | set(current)):
+        rows = grouped.get(key, [])
+        valid = [
+            row for row in rows
+            if parse_time(row.get("checked_at")) is not None
+            and row.get("result") in ("critical", "recovered", "verified")
+            and isinstance(row.get("source"), str) and row["source"].strip()
+        ]
+        valid.sort(key=lambda row: parse_time(row["checked_at"]))
+        failures = [row for row in valid if row["result"] == "critical"]
+        latest = valid[-1] if valid else None
+        defect, issue = current.get(key, ({}, {}))
+        # 当前清单是独立的最新审计；出现异常时不能被历史复检覆盖。
+        if key in current:
+            status = "ongoing"
+        elif latest and latest["result"] == "critical":
+            status = "ongoing"
+        else:
+            status = "recovered_pending_verification"
+
+        matching_evidence = []
+        if failures and latest and latest["result"] == "verified":
+            last_failure = parse_time(failures[-1]["checked_at"])
+            checked_at = parse_time(latest["checked_at"])
+            for item in evidence.get(key, []):
+                repaired_at = parse_time(item.get("repaired_at"))
+                if (
+                    item.get("evidence_id")
+                    and item.get("evidence_id") == latest.get("evidence_id")
+                    and isinstance(item.get("source"), str) and item["source"].strip()
+                    and item.get("description")
+                    and repaired_at is not None
+                    and last_failure < repaired_at < checked_at
+                ):
+                    matching_evidence.append(item)
+            if matching_evidence and key not in current:
+                status = "verified_closed"
+
+        consumers = deepcopy(issue.get("consumers") or _ISSUE_IMPACT_CATALOG.get(key[1], []))
+        gaps = []
+        if not failures:
+            gaps.append("missing_defect_history")
+        if len(valid) != len(rows):
+            gaps.append("invalid_check_records")
+        if status == "recovered_pending_verification":
+            gaps.append("missing_valid_verification")
+        results.append({
+            "file": key[0],
+            "code": key[1],
+            "status": status,
+            "first_seen": failures[0]["checked_at"] if failures else None,
+            "last_seen": failures[-1]["checked_at"] if failures else None,
+            "latest_check": deepcopy(latest),
+            "checks": rows,
+            "repair_evidence": evidence.get(key, []),
+            "fields": sorted({c["field"] for c in consumers if c.get("field")}),
+            "consumers": consumers,
+            "impact_class": defect.get("impact_class", "unknown"),
+            "trade_log_sample": deepcopy(defect.get("trade_log_sample", [])),
+            "evidence_gaps": gaps,
+        })
+
+    return {
+        "schema_version": 1,
+        "inventory_generated_at": inventory.get("generated_at"),
+        "counts": {
+            status: sum(item["status"] == status for item in results)
+            for status in ("ongoing", "recovered_pending_verification", "verified_closed")
+        },
+        "defects": results,
+    }
+
+
 # ── EVO-20261126-2: 按决策依赖梳理 critical 文件的影响范围 ────────────────────
 # 目的: 把 audit_latest_signal_files 列出的 critical 文件和已知消费者 /
 # 交易日志 / retired 登记簿关联起来, 回答 "这条 critical 到底影响了谁" 的问题.
