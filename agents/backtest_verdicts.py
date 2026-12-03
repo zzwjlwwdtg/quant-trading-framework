@@ -37,7 +37,8 @@ from atomic_io import atomic_write_json
 
 _VERDICTS_DIR = Path(SIGNALS_DIR) / "backtest_verdicts"
 
-_VALID_VERDICTS = {"pass", "edge", "reject", "keep_baseline", "inconclusive"}
+# EVO-20261130-1: "failed" = 预注册 OOS 未通过且该批 OOS 数据作废, 永不再评同一假设
+_VALID_VERDICTS = {"pass", "edge", "reject", "keep_baseline", "inconclusive", "failed"}
 
 
 def _path(name: str) -> Path:
@@ -129,7 +130,7 @@ def _verdict_passed_state(verdict_str: str) -> str:
     """把 verdict 枚举映射为 banner 展示用的 passed / failed / inconclusive."""
     if verdict_str == "pass":
         return "passed"
-    if verdict_str in ("reject", "edge"):
+    if verdict_str in ("reject", "edge", "failed"):
         return "failed"
     return "inconclusive"
 
