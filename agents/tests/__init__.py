@@ -49,6 +49,8 @@ _REDIRECTS = (
     ("notifications", "ALERT_DEDUPE_PATH", "alert_dedupe.json"),
     ("notifications", "DEDUP_PATH", "notify_dedup.json"),
     ("ai_channel_monitor", "STATE_PATH", "ai_channel_monitor.json"),
+    ("ai_channel_monitor", "INCIDENT_PATH", "ai_channel_incidents.json"),
+    ("ai_channel_monitor", "PROBE_LOG_PATH", "ai_channel_probes.jsonl"),
     ("_merge_audit", "STATE_PATH", "merge_audit.json"),
     ("_merge_audit", "APPROVALS_PATH", "merge_approvals.jsonl"),
     ("auto_rebalance", "REBAL_LOG", "rebalance_plan.jsonl"),
