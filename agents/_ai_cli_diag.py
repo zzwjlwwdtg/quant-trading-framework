@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import ai_prompt
+import ai_channel_monitor
 import ai_cli_cooldown
 import claude_gate
 
@@ -33,12 +34,12 @@ def _run(cmd, input_text=None, timeout=120, env=None, cwd=None):
                            errors="replace", timeout=timeout, env=env, cwd=cwd,
                            **ai_prompt._hidden_cli_subprocess_kwargs())
         return {"rc": r.returncode, "secs": round(time.time() - t0, 1),
-                "stdout": ai_prompt._redact_cli_text(r.stdout or "")[-3000:],
-                "stderr": ai_prompt._redact_cli_text(r.stderr or "")[-6000:]}
+                "stdout": ai_channel_monitor.scrub(r.stdout)[-3000:],
+                "stderr": ai_channel_monitor.scrub(r.stderr)[-6000:]}
     except subprocess.TimeoutExpired:
         return {"rc": None, "secs": timeout, "error": "timeout"}
     except Exception as e:  # noqa: BLE001
-        return {"rc": None, "error": f"{type(e).__name__}: {e}"}
+        return {"rc": None, "error": ai_channel_monitor.scrub(f"{type(e).__name__}: {e}")}
 
 
 def codex_candidates():
@@ -83,6 +84,10 @@ def _emit_probe_outcome(channel: str, ok: bool, status: str) -> dict:
 
     返回 {ok, status, failure_class(if any), recovered, duration_s}.
     """
+    # EVO-20261203-2: 恢复检查结果留痕. "no_probe" 表示根本没探测, 不记
+    if status != "no_probe":
+        ai_channel_monitor.record_probe(
+            channel, ok, None if ok else claude_gate.classify_cli_failure(status))
     if ok:
         info = claude_gate.record_cli_success(channel, probe=True)
         if info.get("recovered"):
@@ -134,7 +139,8 @@ def main():
                    "--output-last-message", str(out), "-"]
             item["exec"] = _run(cmd, input_text=PROMPT, timeout=180, env=ai_prompt._codex_safe_env(), cwd=d)
             try:
-                item["exec"]["last_message"] = out.read_text(encoding="utf-8", errors="replace")[:200]
+                item["exec"]["last_message"] = ai_channel_monitor.scrub(
+                    out.read_text(encoding="utf-8", errors="replace"))[:200]
             except Exception:
                 item["exec"]["last_message"] = None
         # EVO-20261015-1: 多个 codex 候选, 任一探测成功就算通道健康
