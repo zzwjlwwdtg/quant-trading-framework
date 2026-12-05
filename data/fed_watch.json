@@ -1,0 +1,127 @@
+{
+  "current_target_range": "3.75-4.00",
+  "meetings": [
+    {
+      "date": "2026-12-09",
+      "days_until": 4,
+      "probabilities": {
+        "hold": 0,
+        "hike_25": 94,
+        "hike_50": 6
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "hawkish",
+      "data_date": "2026-12-04",
+      "stale": false,
+      "note": "非农公布后的 FedWatch 二手报道；不同来源的 25bp 概率约 93%-97%"
+    },
+    {
+      "date": "2027-01-27",
+      "days_until": 53,
+      "probabilities": {
+        "hold": 33,
+        "hike_25": 67
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "hawkish_lean",
+      "data_date": "2026-12-04",
+      "stale": false,
+      "note": "本次会议单独加息的近似值：来源只给出加息 67%，hold 为 100 减去该值，未单列 50bp；报道未注明取价时刻，是否完全反映非农无法确认"
+    },
+    {
+      "date": "2027-03-17",
+      "days_until": 102,
+      "probabilities": {
+        "hold": 34,
+        "hike_25": 66
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "hawkish_lean",
+      "data_date": "2026-11-30",
+      "stale": true,
+      "note": "数据滞后：早于 12/4 非农；第三方网站 FrenzyCap 按期货推算，非 CME 官方"
+    },
+    {
+      "date": "2027-04-28",
+      "days_until": 144,
+      "probabilities": {
+        "hold": 72,
+        "hike_25": 28
+      },
+      "most_likely": "hold",
+      "consensus_direction": "hawkish_lean",
+      "data_date": "2026-11-30",
+      "stale": true,
+      "note": "数据滞后：早于 12/4 非农；第三方网站 FrenzyCap 按期货推算，其他来源分歧较大"
+    }
+  ],
+  "implied_terminal_rate": "4.50-4.75",
+  "implied_terminal_date": "2027-Q2",
+  "terminal_rate_basis": "推算值，非直接报价：12 月加息至 4.00-4.25，再加上路透所述非农后期货计价的 2027 年两次 25bp 加息；时点参考 CNBC 所述 2027 年 6 月前再加两次",
+  "data_snapshot_date": "2026-12-04",
+  "recent_event_impact": "12/4 公布的 11 月非农为 -6K（预期约 +86K），失业率 4.0%（预期 4.1%）。12 月加息预期基本未动（Cointelegraph：25bp 概率由周四 92.5% 升至周五 94.6%）；期货计价的 2027 年加息次数由三次降为两次；10 年期美债收益率下行 6bp。",
+  "commentary": "数据快照 2026-12-04（3 月、4 月两项仅到 11-30，数据滞后）：市场几乎确定 12/9 加息，1 月再加息概率约三分之二；11 月非农意外转负只削弱了 2027 年的加息预期。通胀仍偏热：10 月 CPI 环比 +0.4%、核心 +0.3%，均高于预期，10 月 PCE 同比 3.8%、核心 3.3%；11 月 CPI 要到 12/10（FOMC 决议之后）才公布。",
+  "data_quality_notes": [
+    "未能直接读取 CME FedWatch 官方页面（网页抓取未获权限）；所有数字来自网络搜索返回的二手报道和第三方网站摘要，未逐页核对原文",
+    "整体置信度定为 low：3 月和 4 月概率早于 12/4 非农，且期间路透报道期货定价已明显变化。12 月数据的可靠性高于其余会议",
+    "12/1 路透经纪商汇总称 1 月加息概率 100%，与约 67% 的单次会议数字不一致；推测前者是含 12 月在内的累计口径，未能证实",
+    "10 月 CPI 没有官方同比值（2025 年 10 月停摆导致基数缺失）；10 月 PPI 未查到",
+    "近 7 天内未查到 Warsh 的政策讲话；查到的最近一次相关讲话是 8 月下旬的 Jackson Hole",
+    "FOMC 2027 年日期依据美联储 2026-11-12 修订公告的搜索摘要"
+  ],
+  "sources": [
+    {
+      "url": "https://cointelegraph.com/news/us-economy-loses-6000-jobs-november-fed-rate-decision",
+      "type": "fedwatch_news_report"
+    },
+    {
+      "url": "https://www.cnbc.com/2026/12/04/jobs-report-november-2026-.html",
+      "type": "nfp_report"
+    },
+    {
+      "url": "https://www.cnbc.com/2026/12/04/treasury-yields-bonds-fed.html",
+      "type": "market_reaction"
+    },
+    {
+      "url": "https://www.aol.com/articles/does-weak-jobs-report-mean-194746000.html",
+      "type": "january_odds_report"
+    },
+    {
+      "url": "https://www.spokesman.com/stories/2026/dec/04/fed-rate-hike-seen-next-week-with-two-on-tap-in-20/",
+      "type": "reuters_syndication"
+    },
+    {
+      "url": "https://cnbc.com/2026/12/04/stock-market-next-week-outlook-for-dec-7-11-2026.html",
+      "type": "market_preview"
+    },
+    {
+      "url": "https://www.frenzycap.com/fedwatch/2027-03-17",
+      "type": "third_party_futures_implied"
+    },
+    {
+      "url": "https://www.frenzycap.com/fedwatch/2027-04-28",
+      "type": "third_party_futures_implied"
+    },
+    {
+      "url": "https://www.cnbc.com/2026/11/10/cpi-inflation-report-october-2026.html",
+      "type": "cpi_report"
+    },
+    {
+      "url": "https://247wallst.com/economy/2026/12/04/the-u-s-just-lost-6000-jobs-and-wage-growth-fell-behind-3-8-inflation-why-kevin-warshs-fed-is-still-poised-to-raise-rates-in-december/",
+      "type": "pce_context"
+    },
+    {
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm",
+      "type": "fomc_calendar"
+    }
+  ],
+  "confidence": "low",
+  "source_via": "claude_cli_websearch",
+  "fetched_at": "2026-12-05T04:34:24+00:00",
+  "_meta": {
+    "cached_at": "2026-12-05T13:34:24.815502",
+    "age_sec": 28718,
+    "stale": false,
+    "refreshing": false
+  }
+}

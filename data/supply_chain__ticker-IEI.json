@@ -1,0 +1,126 @@
+{
+  "ticker": "IEI",
+  "sector": "美国国债ETF（中期国债/固定收益）",
+  "business": "iShares 3-7年期美国国债ETF，由贝莱德发行，跟踪ICE美国3-7年期国债指数，持有剩余期限3-7年的美国国债，提供中等久期的利率敞口。",
+  "upstream": [
+    {
+      "name": "美国财政部（Treasury，国债发行方）",
+      "ticker": null,
+      "note": "发行3-7年期国债（2/3/5/7年期票据），是ETF持仓的唯一底层资产来源",
+      "weight": 95,
+      "confidence": "high"
+    },
+    {
+      "name": "美联储（利率政策与资产负债表/QT）",
+      "ticker": null,
+      "note": "联邦基金利率路径和缩表节奏决定中段收益率与ETF净值，是最核心的价格驱动",
+      "weight": 85,
+      "confidence": "medium"
+    },
+    {
+      "name": "贝莱德（BlackRock，基金管理人）",
+      "ticker": "BLK",
+      "note": "负责基金管理、指数复制、调仓和费率（费率约0.15%）",
+      "weight": 70,
+      "confidence": "high"
+    },
+    {
+      "name": "一级交易商/授权参与人（如摩根大通、高盛）",
+      "ticker": "JPM",
+      "note": "负责ETF份额的申购赎回，以及国债二级市场做市和流动性",
+      "weight": 55,
+      "confidence": "medium"
+    },
+    {
+      "name": "ICE Data Indices（指数提供商）",
+      "ticker": "ICE",
+      "note": "提供ICE美国3-7年期国债指数的编制和再平衡规则",
+      "weight": 40,
+      "confidence": "high"
+    },
+    {
+      "name": "道富银行（托管/基金服务）",
+      "ticker": "STT",
+      "note": "提供托管、基金会计等后台服务",
+      "weight": 20,
+      "confidence": "low"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "投资顾问/财富管理平台（如嘉信理财、摩根士丹利财富管理）",
+      "ticker": "SCHW",
+      "note": "在股债配置模型中用作中等久期的核心债券仓位",
+      "weight": 80,
+      "confidence": "medium"
+    },
+    {
+      "name": "养老金和保险公司",
+      "ticker": null,
+      "note": "用于资产负债久期匹配和低风险固定收益配置",
+      "weight": 65,
+      "confidence": "medium"
+    },
+    {
+      "name": "对冲基金/CTA/宏观策略基金",
+      "ticker": null,
+      "note": "用于利率方向交易、曲线交易（如2s10s中段）以及风险平价组合的对冲",
+      "weight": 50,
+      "confidence": "medium"
+    },
+    {
+      "name": "零售投资者和券商平台",
+      "ticker": "HOOD",
+      "note": "在降息预期下配置久期，或作为避险资产",
+      "weight": 40,
+      "confidence": "low"
+    },
+    {
+      "name": "银行和企业财务部",
+      "ticker": null,
+      "note": "以ETF形式持有流动性储备并管理利率风险",
+      "weight": 25,
+      "confidence": "low"
+    }
+  ],
+  "peers": [
+    {
+      "name": "Vanguard Intermediate-Term Treasury ETF",
+      "ticker": "VGIT",
+      "note": "3-10年期国债，费率更低，直接竞争中期国债资金",
+      "confidence": "high"
+    },
+    {
+      "name": "Schwab Intermediate-Term US Treasury ETF",
+      "ticker": "SCHR",
+      "note": "3-10年期国债，低费率，是券商平台的同类替代品",
+      "confidence": "high"
+    },
+    {
+      "name": "iShares 7-10 Year Treasury Bond ETF",
+      "ticker": "IEF",
+      "note": "同一发行方，久期更长，在久期选择上互相替代",
+      "confidence": "high"
+    },
+    {
+      "name": "iShares 1-3 Year Treasury Bond ETF",
+      "ticker": "SHY",
+      "note": "同一发行方，短端国债，在降息或避险周期中与IEI争夺资金",
+      "confidence": "high"
+    },
+    {
+      "name": "iShares U.S. Treasury Bond ETF",
+      "ticker": "GOVT",
+      "note": "覆盖全期限国债，是一站式国债配置的替代选择",
+      "confidence": "high"
+    }
+  ],
+  "generated_at": "2026-12-04T05:03:41.558116+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-04T14:03:41.558116",
+    "age_sec": 113380,
+    "stale": false,
+    "refreshing": false
+  }
+}
