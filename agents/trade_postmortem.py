@@ -947,6 +947,39 @@ def shadow_signal_coverage(sell: dict) -> dict:
     }
 
 
+def stop_cluster_banner(sell: dict, report: dict | None = None,
+                        report_path: Path | None = None) -> dict:
+    """EVO-20261206-1: 单笔止损若属于多笔止损聚类, 给一行 banner (只读, 不进 verdict).
+
+    只读 stop_gap_research.run_stop_cluster_attribution 已落盘的报告, 不拉行情、不重算.
+    报告缺失/该笔不在报告中/单笔聚类时 banner_text=None, 并写明 status.
+    """
+    out = {"proposal": "EVO-20261206-1", "read_only": True, "banner_text": None}
+    if not classify_sell(sell.get("tag")).endswith("机械止损"):
+        return dict(out, status="not_stop")
+    if report is None:
+        path = Path(report_path or (OUT_DIR / "stop_cluster_attribution.json"))
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return dict(out, status="report_missing")
+    oid = str(sell.get("order_id") or "")
+    for c in (report or {}).get("clusters") or []:
+        if oid not in [str(x) for x in c.get("order_ids") or []]:
+            continue
+        others = int(c.get("n_stops") or 0) - 1
+        base = dict(out, cluster_id=c.get("cluster_id"), start_date=c.get("start_date"),
+                    end_date=c.get("end_date"), other_stops=others,
+                    common_share=c.get("common_share_mean"), nav_share=c.get("nav_share"))
+        if others <= 0:
+            return dict(base, status="single_stop")
+        share = c.get("common_share_mean")
+        explained = f"{share * 100:.0f}%" if isinstance(share, (int, float)) else "未知 (因子数据缺失)"
+        return dict(base, status="in_cluster",
+                    banner_text=f"同窗口另有 {others} 笔止损，共同因子解释 {explained}")
+    return dict(out, status="not_found")
+
+
 def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
                oversold_research: dict | None = None) -> dict:
     t = datetime.fromisoformat(sell["decision_ts"].replace("Z", "+00:00"))
@@ -989,6 +1022,12 @@ def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
     )
     # EVO-20261129-1: 超卖/反弹 narrative → verdict banner (只读, 不改决策)
     verdict_banners = research_verdict_banners(parsed)
+    # EVO-20261206-1: 止损时间聚集 banner (只读已落盘报告; 读取失败不影响复盘)
+    try:
+        cluster_banner = stop_cluster_banner(sell)
+    except Exception as exc:
+        cluster_banner = {"proposal": "EVO-20261206-1", "read_only": True, "banner_text": None,
+                          "status": f"error: {type(exc).__name__}"}
     return {"order_id": sell["order_id"], "ticker": sell["ticker"], "qty": sell["qty"], "price": sell["price"],
             "ts": sell["decision_ts"], "tag": sell["tag"], "nature": classify_sell(sell["tag"], sell.get("decision")),
             "provider": provider, "status": status,
@@ -1002,6 +1041,7 @@ def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
             "shadow_signal_coverage": shadow_signal_coverage(sell),           # EVO-20261125-1
             "relative_strength": relative_strength,                           # EVO-20261125-2
             "research_verdict_banner": verdict_banners,                       # EVO-20261129-1
+            "stop_cluster_banner": cluster_banner,                            # EVO-20261206-1
             "oversold_research": research_evidence,
             "reviewed_at": datetime.now(timezone.utc).isoformat()}
 
