@@ -123,6 +123,23 @@ def evidence_gap_report(*, archive_path: Path | None = None, limit: int = 30,
     return result
 
 
+def anchor_profile_report(*, archive_path: Path | None = None) -> dict:
+    """EVO-20261206-2: 只读归档, 汇总尾随止损 spike_anchor 占比及 T+5/T+10 分布; 不回写."""
+    from trade_postmortem import load_review_archive, summarize_anchor_profiles
+
+    path = Path(archive_path) if archive_path is not None else Path(SIGNALS_DIR) / "postmortem" / "archive.jsonl"
+    try:
+        if not path.exists():
+            raise FileNotFoundError
+        result = summarize_anchor_profiles(load_review_archive(path))
+        result["source_status"] = "ok"
+    except (OSError, ValueError, TypeError) as exc:
+        result = summarize_anchor_profiles([])
+        result["source_status"] = "unavailable"
+        result["error"] = type(exc).__name__
+    return result
+
+
 def _archive_old(name: str, old_v: dict) -> None:
     """把旧 verdict 归档 (加时间戳, 供后续 diff)."""
     _ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
@@ -195,6 +212,12 @@ def main():
         print(json.dumps(evidence_gap_report(), ensure_ascii=False, indent=2))
     except Exception as exc:
         print(f"证据缺口周报不可用: {type(exc).__name__}")
+
+    try:
+        print("\n止损锚点画像周报 (EVO-20261206-2):")
+        print(json.dumps(anchor_profile_report(), ensure_ascii=False, indent=2))
+    except Exception as exc:
+        print(f"止损锚点画像周报不可用: {type(exc).__name__}")
 
     if args.force_all:
         candidates = list(_BACKTEST_SCRIPTS.keys())

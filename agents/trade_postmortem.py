@@ -980,6 +980,157 @@ def stop_cluster_banner(sell: dict, report: dict | None = None,
     return dict(out, status="not_found")
 
 
+# ── EVO-20261206-2: 尾随止损参考价锚点画像 (只读诊断, 不改止损) ──────────────────
+# 判定阈值在开发前写死, 不根据结果回调; 若要改动须另立预注册提案 (且只能更紧, 须用未接触过的 OOS 数据).
+ANCHOR_SPIKE_GAIN_ATR = 2.0        # 锚点日涨幅 ≥ 2×ATR20
+ANCHOR_SPIKE_GIVEBACK = 0.5        # 且次日回吐 ≥ 50% 的当日涨幅
+ANCHOR_ATR_WINDOW = 20
+ANCHOR_VOL_WINDOW = 60
+
+
+def _bar_date(b: dict) -> str:
+    return str(b.get("date") or "")[:10]
+
+
+def compute_anchor_profile(bars: list[dict], entry_date: str, sell_date: str,
+                           entry_price: float | None = None,
+                           sell_price: float | None = None) -> dict:
+    """由日 K 重建尾随止损锚点 (入场至卖出前最高收盘价) 并刻画其形态. 纯函数, 只读.
+
+    bars: [{date, high, low, close, volume}] 升序; 日期为美东交易日.
+    锚点取 entry_date <= date < sell_date 内最高收盘 (并列取最早).
+    若最高收盘 ≤ 建仓价, 锚点仍是建仓价 (止损线尚未上移) → 标签 entry_anchor, 不算 spike.
+    spike_anchor = 涨幅 ≥ 2×ATR20 且次日回吐 ≥ 50%; 其余有完整数据的为 trend_anchor;
+    次日数据尚未产生时标签 unclassified (不猜).
+    """
+    out = {"proposal": "EVO-20261206-2", "read_only": True, "label": None, "status": "ok",
+           "spike_rule": {"gain_atr_ge": ANCHOR_SPIKE_GAIN_ATR, "giveback_ge": ANCHOR_SPIKE_GIVEBACK}}
+    bars = sorted((b for b in bars or [] if isinstance(b, dict) and _bar_date(b)), key=_bar_date)
+    window = [b for b in bars if entry_date <= _bar_date(b) < sell_date
+              and isinstance(b.get("close"), (int, float))]
+    if not window:
+        return dict(out, status="no_bars_in_window")
+    anchor = window[0]
+    for b in window[1:]:
+        if b["close"] > anchor["close"]:
+            anchor = b
+    out.update(anchor_date=_bar_date(anchor), anchor_close=round(float(anchor["close"]), 4))
+    if isinstance(entry_price, (int, float)) and entry_price > 0 and anchor["close"] <= entry_price:
+        out.update(label="entry_anchor", anchor_is_entry=True, status="anchor_is_entry_price",
+                   anchor_close=round(float(entry_price), 4))
+    else:
+        out["anchor_is_entry"] = False
+        idx = bars.index(anchor)
+        prior = bars[:idx]
+        if idx < 1 or len(prior) < ANCHOR_ATR_WINDOW + 1:
+            out.update(status="insufficient_history", label="unclassified")
+        else:
+            trs = []
+            for i in range(idx - ANCHOR_ATR_WINDOW, idx):
+                pc = bars[i - 1]["close"]
+                trs.append(max(bars[i]["high"] - bars[i]["low"],
+                               abs(bars[i]["high"] - pc), abs(bars[i]["low"] - pc)))
+            atr = sum(trs) / len(trs)
+            prev_close = bars[idx - 1]["close"]
+            gain = anchor["close"] - prev_close
+            out["gain_atr_mult"] = round(gain / atr, 3) if atr > 0 else None
+            vols = [b.get("volume") for b in bars[max(0, idx - ANCHOR_VOL_WINDOW):idx]
+                    if isinstance(b.get("volume"), (int, float))]
+            av = anchor.get("volume")
+            out["volume_percentile"] = (round(sum(v <= av for v in vols) / len(vols), 3)
+                                        if vols and isinstance(av, (int, float)) else None)
+            nxt = bars[idx + 1] if idx + 1 < len(bars) else None
+            giveback = None
+            if nxt is not None and gain > 0:
+                giveback = round((anchor["close"] - nxt["close"]) / gain, 3)
+            out["next_day_giveback"] = giveback
+            if out["gain_atr_mult"] is None:
+                out.update(status="atr_zero", label="unclassified")
+            elif nxt is None or gain <= 0:
+                out.update(status="no_next_day" if nxt is None else "no_gain", label="unclassified")
+            elif out["gain_atr_mult"] >= ANCHOR_SPIKE_GAIN_ATR and giveback >= ANCHOR_SPIKE_GIVEBACK:
+                out["label"] = "spike_anchor"
+            else:
+                out["label"] = "trend_anchor"
+    # 止损后 T+5 / T+10 (口径同 _trade_postmortem.post_exit_distributions: 卖出价 → 第 N 个交易日收盘)
+    returns = {}
+    si = next((i for i, b in enumerate(bars) if _bar_date(b) >= sell_date), None)
+    if si is not None and isinstance(sell_price, (int, float)) and sell_price > 0:
+        for n in (5, 10):
+            if si + n < len(bars) and isinstance(bars[si + n].get("close"), (int, float)):
+                returns[f"T+{n}"] = round((bars[si + n]["close"] / sell_price - 1) * 100, 3)
+    out["returns_pct"] = returns
+    return out
+
+
+def _guard_line_readonly(ticker: str) -> dict | None:
+    """只读 stop_line_guard 已落盘的止损线 (供人工核对锚点), 不调用任何写函数."""
+    try:
+        d = json.loads((SIGNALS / "stop_lines.json").read_text(encoding="utf-8"))
+        k = str(ticker or "").upper()
+        rec = d.get(k if k.startswith("US.") else f"US.{k}")
+        return {"line": rec.get("line"), "kind": rec.get("kind"), "ts": rec.get("ts")} if rec else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def anchor_profile_for(sell: dict, entry_chain: dict | None = None, *, bars: list[dict] | None = None,
+                       live_fetch: bool = True) -> dict:
+    """EVO-20261206-2: 单笔尾随止损的锚点画像. 非尾随止损 / 数据缺失均显式写 status, 不影响复盘."""
+    base = {"proposal": "EVO-20261206-2", "read_only": True, "label": None}
+    if "TRAILING" not in str(sell.get("tag") or "").upper():
+        return dict(base, status="not_trailing_stop")
+    chain = entry_chain or {}
+    try:
+        ent = datetime.fromisoformat(str(chain.get("entry_ts")).replace("Z", "+00:00"))
+        sell_t = datetime.fromisoformat(str(sell["decision_ts"]).replace("Z", "+00:00"))
+    except (ValueError, TypeError, KeyError):
+        return dict(base, status="entry_missing")
+    entry_date = (ent - timedelta(hours=4)).date().isoformat()     # 美东日期 (夏令时近似, 同 closes_after)
+    sell_date = (sell_t - timedelta(hours=4)).date().isoformat()
+    if bars is None:
+        if not live_fetch:
+            return dict(base, status="skipped", reason="live_fetch=False")
+        try:
+            import yfinance as yf
+            df = yf.Ticker(str(sell["ticker"]).replace("US.", "")).history(
+                start=(ent - timedelta(days=130)).date().isoformat(), interval="1d", auto_adjust=False)
+            bars = [{"date": i.strftime("%Y-%m-%d"), "high": float(r["High"]), "low": float(r["Low"]),
+                     "close": float(r["Close"]), "volume": float(r["Volume"])} for i, r in df.iterrows()]
+        except Exception as exc:
+            return dict(base, status=f"fetch_error: {type(exc).__name__}")
+    ep = chain.get("entry_price")
+    prof = compute_anchor_profile(bars, entry_date, sell_date,
+                                  ep if isinstance(ep, (int, float)) else None, sell.get("price"))
+    prof["guard_line_readonly"] = _guard_line_readonly(sell.get("ticker"))
+    return prof
+
+
+def summarize_anchor_profiles(rows: list[dict]) -> dict:
+    """EVO-20261206-2: 汇总 spike_anchor 占比及两类锚点的止损后 T+5/T+10 分布 (描述性).
+
+    分布复用 _trade_postmortem.post_exit_distributions (同一分位口径, 不足 5 个有效值不显示统计量).
+    """
+    from _trade_postmortem import post_exit_distributions
+    profs = [r.get("anchor_profile") for r in rows or [] if isinstance(r, dict)]
+    profs = [p for p in profs if isinstance(p, dict) and p.get("label")]
+    counts: dict[str, int] = {}
+    for p in profs:
+        counts[p["label"]] = counts.get(p["label"], 0) + 1
+    classified = counts.get("spike_anchor", 0) + counts.get("trend_anchor", 0)
+    dists = {}
+    for label in ("spike_anchor", "trend_anchor"):
+        tracks = [{"bucket": "cohort", "returns_pct": p.get("returns_pct") or {}}
+                  for p in profs if p["label"] == label]
+        dists[label] = [r for r in post_exit_distributions(tracks)
+                        if r["bucket"] == "cohort" and r["horizon"] in ("T+5", "T+10")]
+    return {"proposal": "EVO-20261206-2", "read_only": True, "total": len(profs),
+            "counts": counts, "classified": classified,
+            "spike_share": round(counts.get("spike_anchor", 0) / classified, 4) if classified else None,
+            "distributions": dists,
+            "note": "描述性报告; 改变锚点定义须另立预注册提案 (只许更紧、未接触 OOS、训练/样本外方向一致)"}
+
+
 def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
                oversold_research: dict | None = None) -> dict:
     t = datetime.fromisoformat(sell["decision_ts"].replace("Z", "+00:00"))
@@ -1028,6 +1179,12 @@ def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
     except Exception as exc:
         cluster_banner = {"proposal": "EVO-20261206-1", "read_only": True, "banner_text": None,
                           "status": f"error: {type(exc).__name__}"}
+    # EVO-20261206-2: 尾随止损锚点画像 (只读诊断; 失败不影响复盘)
+    try:
+        anchor_profile = anchor_profile_for(sell, entry_chain, live_fetch=live_fetch)
+    except Exception as exc:
+        anchor_profile = {"proposal": "EVO-20261206-2", "read_only": True, "label": None,
+                          "status": f"error: {type(exc).__name__}"}
     return {"order_id": sell["order_id"], "ticker": sell["ticker"], "qty": sell["qty"], "price": sell["price"],
             "ts": sell["decision_ts"], "tag": sell["tag"], "nature": classify_sell(sell["tag"], sell.get("decision")),
             "provider": provider, "status": status,
@@ -1042,6 +1199,7 @@ def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
             "relative_strength": relative_strength,                           # EVO-20261125-2
             "research_verdict_banner": verdict_banners,                       # EVO-20261129-1
             "stop_cluster_banner": cluster_banner,                            # EVO-20261206-1
+            "anchor_profile": anchor_profile,                                 # EVO-20261206-2
             "oversold_research": research_evidence,
             "reviewed_at": datetime.now(timezone.utc).isoformat()}
 
