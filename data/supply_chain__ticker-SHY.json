@@ -1,0 +1,126 @@
+{
+  "ticker": "SHY",
+  "sector": "短期美国国债ETF（固定收益）",
+  "business": "iShares 1-3年期美国国债ETF，追踪ICE美国1-3年期国债指数，持有剩余期限1-3年的美国国债，提供低久期、高信用等级的利率敞口。",
+  "upstream": [
+    {
+      "name": "美国财政部",
+      "ticker": null,
+      "note": "唯一发行人，提供1-3年期国债（Treasury Notes），是全部持仓来源",
+      "weight": 100,
+      "confidence": "high"
+    },
+    {
+      "name": "美联储（FOMC）",
+      "ticker": null,
+      "note": "联邦基金利率路径是2年期收益率和SHY价格的主要驱动",
+      "weight": 85,
+      "confidence": "medium"
+    },
+    {
+      "name": "BlackRock（iShares发行商）",
+      "ticker": "BLK",
+      "note": "基金发起人和管理人，负责指数复制、再平衡和费用（0.15%）",
+      "weight": 70,
+      "confidence": "high"
+    },
+    {
+      "name": "一级交易商（摩根大通、高盛等）",
+      "ticker": "JPM",
+      "note": "国债拍卖承销、二级市场做市，以及ETF申购赎回的授权参与商（AP）",
+      "weight": 55,
+      "confidence": "medium"
+    },
+    {
+      "name": "ICE Data Indices",
+      "ticker": "ICE",
+      "note": "提供基准指数ICE U.S. Treasury 1-3 Year Index的编制和定价",
+      "weight": 40,
+      "confidence": "high"
+    },
+    {
+      "name": "State Street（托管行）",
+      "ticker": "STT",
+      "note": "基金资产托管及基金会计服务",
+      "weight": 25,
+      "confidence": "medium"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "投资顾问/财富管理平台（嘉信、摩根士丹利等）",
+      "ticker": "SCHW",
+      "note": "用作客户组合里的现金替代、低波动债券部分",
+      "weight": 80,
+      "confidence": "medium"
+    },
+    {
+      "name": "机构资产配置者（养老金、保险、捐赠基金）",
+      "ticker": null,
+      "note": "用于久期管理、流动性储备和防御性配置",
+      "weight": 65,
+      "confidence": "medium"
+    },
+    {
+      "name": "对冲基金/战术资产配置者",
+      "ticker": null,
+      "note": "做短端利率方向交易、risk-off避险轮动、做收益率曲线陡峭化交易",
+      "weight": 50,
+      "confidence": "medium"
+    },
+    {
+      "name": "企业财务部门现金管理",
+      "ticker": null,
+      "note": "作为高于货币基金收益的流动性工具",
+      "weight": 35,
+      "confidence": "low"
+    },
+    {
+      "name": "智能投顾/模型组合（Betterment、Wealthfront等）",
+      "ticker": null,
+      "note": "放在模型组合里做低风险固收底仓",
+      "weight": 25,
+      "confidence": "low"
+    }
+  ],
+  "peers": [
+    {
+      "name": "Vanguard Short-Term Treasury ETF (VGSH)",
+      "ticker": "VGSH",
+      "note": "同为1-3年期国债，费率更低（0.03%），直接竞争",
+      "confidence": "high"
+    },
+    {
+      "name": "Schwab Short-Term US Treasury ETF (SCHO)",
+      "ticker": "SCHO",
+      "note": "1-3年期国债，靠低费率争夺零售资金",
+      "confidence": "high"
+    },
+    {
+      "name": "SPDR Portfolio Short Term Treasury ETF (SPTS)",
+      "ticker": "SPTS",
+      "note": "1-3年期国债，State Street旗下低费率产品",
+      "confidence": "high"
+    },
+    {
+      "name": "iShares 0-3 Month Treasury Bond ETF (SGOV)",
+      "ticker": "SGOV",
+      "note": "超短期国债/现金替代，高利率环境下分流SHY的资金",
+      "confidence": "medium"
+    },
+    {
+      "name": "iShares 3-7 Year Treasury Bond ETF (IEI)",
+      "ticker": "IEI",
+      "note": "相邻久期段，做久期延伸或收缩时互相替代",
+      "confidence": "medium"
+    }
+  ],
+  "generated_at": "2026-12-04T05:03:42.059154+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-04T14:03:42.060163",
+    "age_sec": 214180,
+    "stale": false,
+    "refreshing": false
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "current_target_range": "3.75-4.00",
+  "meetings": [
+    {
+      "date": "2026-12-09",
+      "days_until": 3,
+      "probabilities": {
+        "hold": 0,
+        "hike_25": 93,
+        "hike_50": 7
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "hawkish"
+    },
+    {
+      "date": "2027-01-27",
+      "days_until": 52,
+      "probabilities": {
+        "hold": 40,
+        "hike_25": 60
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "hawkish_lean"
+    }
+  ],
+  "implied_terminal_rate": "unknown",
+  "implied_terminal_date": "unknown",
+  "data_snapshot_date": "2026-12-04",
+  "recent_event_impact": "12/4 November NFP -6K (consensus +90K; October revised to +144K; unemployment rate 4.0% from 4.1%) → the December hike is still priced at 93-95%. The January hike was cut back (about 43bps priced before the report), and the 50bp tail fell to about 5-7%.",
+  "commentary": "Data snapshot is CME FedWatch on 2026-12-04 (9:06 a.m. ET), after the November NFP release, so it is not stale. A 25bp hike on 12/9 is priced at about 93% (92.6-95%), with the rest on a 50bp hike and nothing on hold. The -6K NFP did not change the December call, but it weakened the case for a January hike. I could not confirm a CME FedWatch reading for 1/27 taken after the NFP. The January split (60% hike, 40% hold) comes from the pre-NFP level of about 60-66% and my own adjustment, not from a verified post-NFP figure. The 2027-01-27 meeting date is from my memory of the FOMC calendar, not from a source I checked. The current range of 3.75-4.00 comes from a secondary source that says the hike moves it to 4.00-4.25. March and later meetings and the terminal rate were not found. November CPI/PPI and the December 10-11 CPI could still move January pricing.",
+  "sources": [
+    {
+      "url": "https://www.tokenpost.com/news/investing/68597",
+      "type": "cme_fedwatch_report"
+    },
+    {
+      "url": "https://www.cbsnews.com/news/november-jobs-report-us-hiring-unemployment-rate/",
+      "type": "news"
+    },
+    {
+      "url": "https://www.investing.com/news/economic-indicators/instant-view-soft-november-jobs-report-complicates-fed-math-5067510",
+      "type": "news"
+    },
+    {
+      "url": "https://www.morningstar.com/economy/novembers-weak-jobs-report-seen-slowing-2027-rate-hikes",
+      "type": "news"
+    }
+  ],
+  "confidence": "medium",
+  "source_via": "claude_cli_websearch",
+  "fetched_at": "2026-12-06T10:33:28+00:00",
+  "_meta": {
+    "cached_at": "2026-12-06T19:33:28.773098",
+    "age_sec": 21574,
+    "stale": false,
+    "refreshing": false
+  }
+}
