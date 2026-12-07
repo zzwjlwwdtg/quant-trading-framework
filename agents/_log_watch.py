@@ -17,6 +17,7 @@ _log_watch.py
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 from datetime import datetime
@@ -26,6 +27,44 @@ LOG_DIR = Path(__file__).parent / "logs"
 POLL_SEC = 0.5
 WAIT_FILE_SEC = 5
 INITIAL_LINES = int(os.environ.get("WATCH_TAIL", "30"))
+
+
+# EVO-20261207-1: 已修复的 404 符号 → 修复生效时间; 之后再出现即标 regression
+FIXED_404_SYMBOLS = {
+    "3688.T": "2026-12-08 00:00:00",
+    "6488.TW": "2026-12-08 00:00:00",
+}
+_TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})")
+_404_SYMBOL_RE = re.compile(r"HTTP Error 404.*?Quote not found for symbol:\s*([A-Za-z0-9^=.\-]+)")
+_CALLER_RE = re.compile(r"\[yahoo404 [^\]]*?caller=(\S+)")
+
+
+def parse_404_line(line: str) -> dict | None:
+    """解析 Yahoo 404 日志行; 其它行返回 None."""
+    m = _404_SYMBOL_RE.search(line)
+    if not m:
+        return None
+    symbol = m.group(1).rstrip(".")
+    ts = _TS_RE.match(line)
+    caller = _CALLER_RE.search(line)
+    fixed_at = FIXED_404_SYMBOLS.get(symbol.upper())
+    return {
+        "ts": ts.group(1) if ts else None,
+        "symbol": symbol,
+        "caller": caller.group(1) if caller else "unknown",
+        "regression": bool(fixed_at and ts and ts.group(1) >= fixed_at),
+    }
+
+
+def annotate_line(line: str) -> str:
+    """404 行尾部附上 caller (及 regression 标记); 其它行原样返回."""
+    info = parse_404_line(line)
+    if info is None:
+        return line
+    body = line.rstrip("\r\n")
+    tag = f"  <404 {info['symbol']} caller={info['caller']}"
+    tag += " REGRESSION>" if info["regression"] else ">"
+    return body + tag + line[len(body):]
 
 
 def current_log_path() -> Path:
@@ -41,7 +80,7 @@ def print_initial_tail(path: Path, n: int) -> None:
         with open(path, encoding="utf-8", errors="replace") as f:
             lines = f.readlines()
         for line in lines[-n:]:
-            sys.stdout.write(line)
+            sys.stdout.write(annotate_line(line))
         sys.stdout.flush()
     except Exception as exc:
         print(f"[watch] backlog 读取失败: {exc}")
@@ -55,7 +94,7 @@ def tail_until_rollover(path: Path) -> None:
     while True:
         line = f.readline()
         if line:
-            sys.stdout.write(line)
+            sys.stdout.write(annotate_line(line))
             sys.stdout.flush()
             continue
         if today_str() != today:

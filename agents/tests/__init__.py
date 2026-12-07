@@ -59,6 +59,7 @@ _REDIRECTS = (
     ("supply_calendar", "DOC_CACHE", "supply_calendar_docs"),
     ("semi_risk_guard", "STATE_PATH", "semi_risk_guard.json"),
     ("thesis_config", "_GUARD_STATE_PATH", "semi_risk_guard.json"),
+    ("_data_source_health", "ROUTING_EVENTS_PATH", "yahoo_routing_events.jsonl"),
 )
 
 

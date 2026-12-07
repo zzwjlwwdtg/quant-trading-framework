@@ -73,6 +73,13 @@ logging.basicConfig(
 )
 logger = logging.getLogger("agents")
 
+# EVO-20261207-1: 凡写 run 日志的进程都给 Yahoo 404 行带上调用方
+try:
+    from _data_source_health import install_yahoo_404_hook
+    install_yahoo_404_hook()
+except Exception:
+    pass
+
 from i18n import t, pick
 
 # regime label (zh, ja)

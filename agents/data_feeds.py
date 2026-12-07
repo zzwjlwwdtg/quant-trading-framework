@@ -9,6 +9,7 @@ Yahoo Finance（尤其 quoteSummary）对这些市场符号静默返回 404。
 
 import urllib.request
 import json
+import logging
 import yfinance as yf
 
 # ── 非美市场符号格式白名单 ──────────────────────────────────────────────────
@@ -125,6 +126,54 @@ def audit_yahoo_route(ticker: str) -> dict:
         "market": market,
         "issues": issues,
     }
+
+
+# ── Yahoo 请求单一入口 (EVO-20261207-1) ─────────────────────────────────────
+# 非美后缀但 Yahoo 价格 K 线确实可用的指数, 显式放行 (usd_theme 的上证读数).
+_YAHOO_INDEX_ALLOWLIST = frozenset({"000001.SS"})
+_BLOCKED_SEEN: set = set()   # 同一进程内 (symbol, caller) 只记一次, 避免刷日志
+
+
+def safe_yf_ticker(sym: str, *, caller: str):
+    """返回 yf.Ticker(sym); 非美或已退役符号返回 None 并记一条 routing_error 事件.
+
+    调用方拿到 None 时按"数据缺失"处理. 这里不写 retired_symbols.json:
+    只是被 Yahoo 拒绝的非美符号, 在 moomoo 上仍可能是有效标的.
+    """
+    t = (sym or "").strip().upper()
+    reason = ""
+    if not t:
+        reason = "empty_symbol"
+    elif t not in _YAHOO_INDEX_ALLOWLIST:
+        if not is_yahoo_safe(t):
+            reason = "non_us_to_yahoo"
+        else:
+            try:
+                from _data_source_health import is_retired
+                if is_retired(sym):
+                    reason = "retired_symbol"
+            except Exception:
+                pass
+    if reason:
+        if (t, caller) not in _BLOCKED_SEEN:
+            _BLOCKED_SEEN.add((t, caller))
+            logging.getLogger(__name__).warning(
+                "[routing_error] %s 未请求 Yahoo; caller=%s reason=%s", sym, caller, reason)
+            try:
+                from _data_source_health import record_yahoo_event
+                record_yahoo_event(sym, caller=caller, reason=reason)
+            except Exception:
+                pass
+        return None
+    import yfinance
+    return yfinance.Ticker(sym)
+
+
+try:
+    from _data_source_health import install_yahoo_404_hook
+    install_yahoo_404_hook()
+except Exception:
+    pass
 
 
 WATCHLIST = {

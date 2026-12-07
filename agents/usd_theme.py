@@ -20,8 +20,11 @@ THEME = ("强美元: 美元走强可能把全球其他地区的流动性抽回�
 
 
 def _closes(tk: str, period: str = "2y"):
-    import yfinance as yf
-    df = yf.Ticker(tk).history(period=period, interval="1d", auto_adjust=True)
+    from data_feeds import safe_yf_ticker
+    ticker = safe_yf_ticker(tk, caller="usd_theme")
+    if ticker is None:
+        raise ValueError(f"{tk} 不走 Yahoo, 数据缺失")
+    df = ticker.history(period=period, interval="1d", auto_adjust=True)
     s = df["Close"].dropna()
     s.index = s.index.tz_localize(None) if s.index.tz else s.index
     return s

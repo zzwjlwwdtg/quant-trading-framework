@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -354,6 +355,78 @@ def record_routing_error(
         now=now,
         path=path,
     )
+
+
+# ── Yahoo 路由事件与 404 调用方钩子 (EVO-20261207-1) ─────────────────────────
+# yfinance 对 quoteSummary 404 不抛异常, 只写 logging.getLogger("yfinance").error,
+# 所以钩子挂成该 logger 的 filter: 不依赖调用方是否走 safe_yf_ticker.
+_AGENTS_DIR = Path(__file__).resolve().parent
+ROUTING_EVENTS_PATH = _AGENTS_DIR / "logs" / "yahoo_routing_events.jsonl"
+_SYMBOL_404_RE = re.compile(r"symbol:\s*([A-Za-z0-9^=.\-]+)")
+
+
+def record_yahoo_event(symbol: str, *, caller: str, reason: str,
+                       event: str = "routing_error", site: str = "") -> None:
+    """追加一条 Yahoo 路由事件 (只记录, 不改 retired_symbols.json). 写失败忽略."""
+    row = {"ts": _now_iso(), "event": event, "symbol": symbol,
+           "caller": caller, "site": site, "reason": reason}
+    try:
+        path = Path(ROUTING_EVENTS_PATH)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def find_agents_caller() -> tuple[str, str]:
+    """返回 (调用栈最外层的 agents 模块名, 最内层 agents 调用点 "文件:行").
+
+    最外层说明是哪个任务触发, 最内层是实际发请求的代码行. 找不到返回 unknown.
+    """
+    inner = outer = None
+    frame = sys._getframe(1)
+    while frame is not None:
+        try:
+            path = Path(frame.f_code.co_filename)
+            rel = path.resolve().relative_to(_AGENTS_DIR)
+        except (ValueError, OSError):
+            rel = None
+        if (rel is not None and path.suffix == ".py"
+                and "site-packages" not in rel.parts
+                and rel.name != "_data_source_health.py"):
+            outer = ".".join(rel.with_suffix("").parts)
+            if inner is None:
+                inner = f"{rel.as_posix()}:{frame.f_lineno}"
+        frame = frame.f_back
+    return outer or "unknown", inner or "unknown"
+
+
+class Yahoo404CallerFilter(logging.Filter):
+    """给 yfinance 的 404 日志行追加调用方标记. 永远放行原记录."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            msg = record.getMessage()
+            if "HTTP Error 404" in msg and "[yahoo404 " not in msg:
+                m = _SYMBOL_404_RE.search(msg)
+                symbol = m.group(1).rstrip(".") if m else "unknown"
+                caller, site = find_agents_caller()
+                record.msg = f"{msg} [yahoo404 symbol={symbol} caller={caller} site={site}]"
+                record.args = ()
+                record_yahoo_event(symbol, caller=caller, site=site,
+                                   reason="http404", event="yahoo_404")
+        except Exception:
+            pass
+        return True
+
+
+def install_yahoo_404_hook() -> None:
+    """在 yfinance logger 上挂一次 404 过滤器 (幂等)."""
+    log = logging.getLogger("yfinance")
+    # 按类名判重: 模块被重新导入时类对象会变
+    if not any(type(f).__name__ == "Yahoo404CallerFilter" for f in log.filters):
+        log.addFilter(Yahoo404CallerFilter())
 
 
 def check_yfinance() -> tuple[bool, str]:
