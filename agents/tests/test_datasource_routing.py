@@ -13,6 +13,9 @@ regression: 3688.T / 6488.TW 不再触发 Yahoo quoteSummary（由 is_yahoo_safe
 """
 from __future__ import annotations
 
+import ast
+import json
+import logging
 import shutil
 import sys
 import tempfile
@@ -29,6 +32,7 @@ import data_feeds as df
 import moomoo_data as md
 import instrument_registry as ir
 import _data_source_health as dsh
+import _log_watch as lw
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -312,6 +316,166 @@ class RecordRoutingErrorTests(unittest.TestCase):
         dsh.record_routing_error("6488.TW", now=base, path=self.path)
         self.assertTrue(dsh.is_retired("3688.T",  self.path))
         self.assertTrue(dsh.is_retired("6488.TW", self.path))
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# EVO-20261207-1: safe_yf_ticker 单一入口 / 404 调用方钩子 / 静态扫描
+# ─────────────────────────────────────────────────────────────────────────────
+
+class _EventsCase(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.events = Path(self.tmp) / "events.jsonl"
+        self.retired = Path(self.tmp) / "retired_symbols.json"
+        for p in (patch.object(dsh, "ROUTING_EVENTS_PATH", self.events),
+                  patch.object(dsh, "_retired_state_path", return_value=self.retired),
+                  patch.object(df, "_BLOCKED_SEEN", set())):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def rows(self):
+        if not self.events.exists():
+            return []
+        return [json.loads(x) for x in self.events.read_text(encoding="utf-8").splitlines()]
+
+
+class SafeYfTickerTests(_EventsCase):
+
+    def test_non_us_returns_none_and_records_event(self):
+        with patch("yfinance.Ticker") as ticker:
+            for sym in ("3688.T", "6488.TW", "JP.3688"):
+                self.assertIsNone(df.safe_yf_ticker(sym, caller="t"), sym)
+        ticker.assert_not_called()
+        self.assertEqual([r["symbol"] for r in self.rows()], ["3688.T", "6488.TW", "JP.3688"])
+        self.assertTrue(all(r["event"] == "routing_error" and r["caller"] == "t"
+                            for r in self.rows()))
+        self.assertFalse(self.retired.exists(), "不应改动 retired 登记簿")
+
+    def test_retired_symbol_returns_none(self):
+        for day in (1, 2, 3):
+            dsh.record_fetch_result("DEAD", False, path=self.retired,
+                                    now=datetime(2026, 12, day, tzinfo=timezone.utc))
+        with patch("yfinance.Ticker") as ticker:
+            self.assertIsNone(df.safe_yf_ticker("DEAD", caller="t"))
+        ticker.assert_not_called()
+        self.assertEqual(self.rows()[0]["reason"], "retired_symbol")
+
+    def test_us_and_allowlisted_index_pass_through(self):
+        with patch("yfinance.Ticker") as ticker:
+            for sym in ("SPY", "^VIX", "DX-Y.NYB", "000001.SS"):
+                self.assertIs(df.safe_yf_ticker(sym, caller="t"), ticker.return_value, sym)
+        self.assertEqual(self.rows(), [])
+
+    def test_usd_theme_fetch_keeps_all_symbols(self):
+        """usd_theme 实际请求的符号集合与迁移前一致 (含上证指数)."""
+        import pandas as pd
+        import usd_theme
+        opened = []
+
+        class _Ticker:
+            def __init__(self, sym):
+                opened.append(sym)
+
+            def history(self, **kwargs):
+                idx = pd.bdate_range(end="2026-12-07", periods=400)
+                return pd.DataFrame({"Close": range(100, 500)}, index=idx)
+
+        with patch("yfinance.Ticker", _Ticker):
+            m = usd_theme.compute_metrics()
+        self.assertEqual(opened, ["DX-Y.NYB", "JPY=X", "SPY", "EEM", "FXI", "EWJ",
+                                  "^N225", "^HSI", "000001.SS", "^KS11"])
+        self.assertTrue(all(v is not None for v in m["asia_5d_pct"].values()))
+
+
+class Yahoo404HookTests(_EventsCase):
+
+    MSG = ('HTTP Error 404: {"quoteSummary":{"result":null,"error":{"code":"Not Found",'
+           '"description":"Quote not found for symbol: 3688.T"}}}')
+
+    def test_404_log_gets_symbol_and_caller(self):
+        dsh.install_yahoo_404_hook()
+        with self.assertLogs("yfinance", level="ERROR") as logs:
+            logging.getLogger("yfinance").error(self.MSG)
+        line = logs.output[0]
+        self.assertIn("symbol=3688.T ", line)
+        self.assertIn("site=tests/test_datasource_routing.py:", line)
+        self.assertEqual(self.rows()[0]["event"], "yahoo_404")
+        self.assertTrue(self.rows()[0]["caller"].endswith("test_datasource_routing"))
+
+    def test_hook_installed_once(self):
+        dsh.install_yahoo_404_hook()
+        dsh.install_yahoo_404_hook()
+        names = [type(f).__name__ for f in logging.getLogger("yfinance").filters]
+        self.assertEqual(names.count("Yahoo404CallerFilter"), 1)
+
+    def test_log_watch_parses_caller_and_regression(self):
+        tail = " [yahoo404 symbol=3688.T caller=orchestrator site=x.py:1]"
+        new = lw.parse_404_line(f"2026-12-09 10:03:53 {self.MSG}{tail}")
+        self.assertEqual((new["symbol"], new["caller"], new["regression"]),
+                         ("3688.T", "orchestrator", True))
+        old = lw.parse_404_line(f"2026-12-07 10:03:53 {self.MSG}")
+        self.assertEqual((old["caller"], old["regression"]), ("unknown", False))
+        self.assertIsNone(lw.parse_404_line("2026-12-09 10:00:00 普通日志"))
+        self.assertTrue(lw.annotate_line(f"2026-12-09 10:03:53 {self.MSG}\n")
+                        .endswith("REGRESSION>\n"))
+
+
+# 现存的裸 yf.Ticker 引用数 (按文件). 只减不增: 迁移到 safe_yf_ticker 后同步调小.
+_BARE_TICKER_ALLOWLIST = {
+    "_benchmark_report.py": 1, "_build_liquidity_history.py": 1,
+    "_credit_warning_test.py": 1, "_data_source_health.py": 1,
+    "_flow_history_test.py": 1, "_usd_regime_test.py": 1, "backtest_engine.py": 1,
+    "bond_monitor.py": 19, "capital_flow.py": 1, "cn_brief/overseas.py": 1,
+    "commodity_overlay.py": 1, "daily_review.py": 1,
+    "data_feeds.py": 4,   # 含 safe_yf_ticker 本身
+    "equity_curve.py": 1, "hmm_regime.py": 2, "jp_social_reco/backtest.py": 1,
+    "market_outlook.py": 1, "nightwatch.py": 1, "option_flow.py": 1,
+    "option_walls.py": 3, "overnight_basket.py": 1, "overnight_dynamic.py": 1,
+    "overnight_intraday.py": 1, "overnight_regime.py": 1, "paper_trader.py": 3,
+    "policy_toolkit_tracker.py": 1, "public_stock.py": 2, "sector_regime.py": 2,
+    "semi_risk_guard.py": 1, "stop_gap_research.py": 1, "trade_postmortem.py": 3,
+    "webui.py": 11,
+}
+
+
+def _count_bare_ticker(source: str) -> int:
+    """AST 统计对 yfinance.Ticker 的直接引用 (含 import 别名与 from-import)."""
+    tree = ast.parse(source)
+    aliases = {"yf", "yfinance"}
+    count = 0
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            aliases.update(a.asname or a.name for a in node.names if a.name == "yfinance")
+        elif isinstance(node, ast.ImportFrom) and node.module == "yfinance":
+            count += sum(a.name == "Ticker" for a in node.names)
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Attribute) and node.attr == "Ticker"
+                and isinstance(node.value, ast.Name) and node.value.id in aliases):
+            count += 1
+    return count
+
+
+class NoNewBareYfTickerTests(unittest.TestCase):
+
+    def test_scanner_detects_bare_calls(self):
+        self.assertEqual(_count_bare_ticker("import yfinance as q\nq.Ticker('A')"), 1)
+        self.assertEqual(_count_bare_ticker("from yfinance import Ticker"), 1)
+        self.assertEqual(_count_bare_ticker("safe_yf_ticker('A', caller='x')"), 0)
+
+    def test_production_modules_add_no_bare_ticker(self):
+        over = {}
+        for path in AGENTS_DIR.rglob("*.py"):
+            rel = path.relative_to(AGENTS_DIR)
+            if (path.name.startswith("_backtest_")
+                    or any(p == "tests" or p.startswith(".") or p == "site-packages"
+                           for p in rel.parts)):
+                continue
+            n = _count_bare_ticker(path.read_text(encoding="utf-8-sig", errors="replace"))
+            if n > _BARE_TICKER_ALLOWLIST.get(rel.as_posix(), 0):
+                over[rel.as_posix()] = n
+        self.assertEqual(over, {}, "新增了裸 yf.Ticker 调用, 请改用 data_feeds.safe_yf_ticker")
 
 
 if __name__ == "__main__":

@@ -233,8 +233,8 @@ def _fetch_vix_changes(start_date, end_date) -> Optional[pd.Series]:
     回归系数 β_dVIX 才有直观意义（VIX 涨 1% → 股票变化 β%）。
     """
     try:
-        import yfinance as yf
-        vix = yf.Ticker("^VIX").history(
+        from data_feeds import safe_yf_ticker
+        vix = safe_yf_ticker("^VIX", caller="pca_sox").history(
             start=start_date, end=end_date, interval="1d",
             auto_adjust=False,
         )
@@ -1004,8 +1004,8 @@ def format_pca_report() -> list[str]:
 def _fetch_soxl_today_pct() -> Optional[float]:
     """yfinance 拉 SOXL 最新日涨跌幅 (%)。失败返回 None。"""
     try:
-        import yfinance as yf
-        hist = yf.Ticker("SOXL").history(period="5d", interval="1d")
+        from data_feeds import safe_yf_ticker
+        hist = safe_yf_ticker("SOXL", caller="pca_sox").history(period="5d", interval="1d")
         if len(hist) < 2:
             return None
         prev = float(hist["Close"].iloc[-2])

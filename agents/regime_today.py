@@ -157,8 +157,8 @@ def _pct_zone(p: float) -> str:
 
 def _fetch_spy_today_pct() -> Optional[float]:
     try:
-        import yfinance as yf
-        h = yf.Ticker("SPY").history(period="5d", interval="1d")
+        from data_feeds import safe_yf_ticker
+        h = safe_yf_ticker("SPY", caller="regime_today").history(period="5d", interval="1d")
         if len(h) < 2: return None
         return float((h["Close"].iloc[-1] - h["Close"].iloc[-2]) / h["Close"].iloc[-2] * 100)
     except Exception:
@@ -168,8 +168,8 @@ def _fetch_spy_today_pct() -> Optional[float]:
 def _fetch_spy_context() -> dict:
     """一次拉取 SPY，返回位置、ATR 与独立短线风格。"""
     try:
-        import yfinance as yf
-        h = yf.Ticker("SPY").history(period="80d", interval="1d")
+        from data_feeds import safe_yf_ticker
+        h = safe_yf_ticker("SPY", caller="regime_today").history(period="80d", interval="1d")
         if len(h) < 21:
             return {}
         style = analyze_price_style(h["Close"], h["High"], h["Low"])
