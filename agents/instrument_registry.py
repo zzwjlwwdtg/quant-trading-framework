@@ -188,6 +188,8 @@ def normalize(ticker: str) -> str:
     # 从 yfinance 格式后缀推断市场前缀
     if t.endswith(".T"):
         return f"JP.{t[:-2]}"
+    if t.endswith(".TWO"):
+        return f"TW.{t[:-4]}"
     if t.endswith(".TW"):
         return f"TW.{t[:-3]}"
     if t.endswith(".HK"):
@@ -311,7 +313,7 @@ def exchange_for(ticker: str) -> str:
             return pfx.rstrip(".")
     if t.endswith(".T"):
         return "JP"
-    if t.endswith(".TW"):
+    if t.endswith((".TW", ".TWO")):
         return "TW"
     if t.endswith(".HK"):
         return "HK"

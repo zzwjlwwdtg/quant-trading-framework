@@ -52,6 +52,18 @@ def _parse_time(value, now: datetime) -> datetime | None:
     return parsed
 
 
+def missing_liquidity_inputs(mc: dict) -> list[str]:
+    """Read-only coverage for the three existing liquidity inputs, including legacy caches."""
+    import math
+    missing = []
+    for key in ("move_index", "sofr_iorb_spread_bps", "kbe_spy_20d_delta_pct"):
+        value = mc.get(key)
+        if (type(value) not in (int, float) or not math.isfinite(value)
+                or (key == "kbe_spy_20d_delta_pct" and mc.get("kbe_spy_status", "ok") != "ok")):
+            missing.append(key)
+    return missing
+
+
 def assess_field_freshness(
     source_ts,
     *,
@@ -79,6 +91,40 @@ def assess_field_freshness(
         "age_seconds": age,
         "data_quality_tag": "critical" if age > max_age_hours * 3600 else "ok",
         "reason": "stale" if age > max_age_hours * 3600 else None,
+    }
+
+
+def assess_field_freshness_shadow(ticker: str, ages, thresholds) -> dict:
+    """按调用方提供的字段年龄和阈值生成影子记录，不参与交易决策。
+
+    ages 格式为 {字段名: 秒数}；thresholds 格式为
+    {ticker: {字段名: 最大秒数}}。缺失、负数和非有限数均记为未知，
+    不把未知值当作新鲜数据，也不自行设定阈值。
+    """
+    fields = ("reference_price", "signal_score", "atr", "quote")
+    ages = ages if isinstance(ages, dict) else {}
+    thresholds = thresholds if isinstance(thresholds, dict) else {}
+    limits = thresholds.get(ticker)
+    limits = limits if isinstance(limits, dict) else {}
+    details = {}
+    for field in fields:
+        age = None if isinstance(ages.get(field), bool) else _num(ages.get(field))
+        limit = None if isinstance(limits.get(field), bool) else _num(limits.get(field))
+        if age is None or age < 0 or limit is None or limit < 0:
+            state = "unknown"
+        else:
+            state = "stale" if age > limit else "fresh"
+        details[field] = {"age_seconds": age, "max_age_seconds": limit, "state": state}
+    stale = [field for field in fields if details[field]["state"] == "stale"]
+    unknown = [field for field in fields if details[field]["state"] == "unknown"]
+    return {
+        "mode": "shadow",
+        "ticker": ticker,
+        "fields": details,
+        "stale_fields": stale,
+        "unknown_fields": unknown,
+        "event": "stale_skip" if stale else None,
+        "banner": "信号时效过期（影子记录）" if stale else None,
     }
 
 

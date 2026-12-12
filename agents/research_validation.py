@@ -7,7 +7,7 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Sequence
 
 
 @dataclass(frozen=True)
@@ -648,3 +648,307 @@ def evaluate_oversold_study(protocol: dict, dataset: dict, *, code_version: str)
         result["errors"].append(str(exc))
     return result
 
+
+# EVO-20261106-1: unknown → risk_off 保守映射影响面的离线研究脚手架.
+# 只做读/切分/完整性核对 + 结构性准入判定; 不执行下单、不改映射、不生成改规则建议.
+UNKNOWN_FALLBACK_SPEC = {
+    "proposal": "EVO-20261106-1",
+    "metric":   "持仓后 5 个交易日的最大不利变动 (MAE_5d, 百分比)",
+    "evaluation_version": "2.0",
+    "holdout": "70/30 of decision sessions + five trailing label sessions, purge overlapping labels",
+    "pairing": "frozen prior-vol bucket; chronological 1:1 without replacement within each period",
+    "interval": "day-cluster sandwich, normal 95%; require nonzero finite variance",
+    "input_digest": "canonical JSON of {sessions,rows}; NY sessions; strictly historical",
+    "required_timing": ["decision_ts", "regime_recorded_at", "prior_vol_asof", "mae_end_ts"],
+    "cohorts": {
+        "unknown":  "决策时 board_regime_source == unknown_to_conservative",
+        "risk_off": ("决策时 board_regime_source == board_regime 且 "
+                     "board_regime_effective == risk_off"),
+    },
+    "dependence": "Bartlett HAC lag 4 on full session calendar, exploratory only",
+    "match_on":       ("ticker", "side", "prior_vol_bucket", "five_session_block"),
+    "split":          "按交易日先后以前 70% 为训练期, 后 30% 为样本外期",
+    "min_days_per_group_per_period": 30,
+    "field_completeness_min":        0.95,
+    "pass": ("两期均值差方向一致, 且两期 95% 聚类 CI 下限均 > 0 (或 CI 上限均 < 0) "
+             "才算稳定关联; 任一期证据不足即标 '证据不足', 不调窗口/分组追求通过"),
+    "execution": "研究通过也不授权任何交易规则/下单/映射变更; 规则改动须另行批准",
+    # 必填的行级字段; 任一缺失即影响 field_completeness.
+    "required_row_fields": (
+        "date", "ticker", "side",
+        "board_regime_source", "board_regime_effective", "mae_5d_pct", "prior_vol",
+    ),
+}
+
+
+def unknown_fallback_digest(value) -> str:
+    """UNKNOWN_FALLBACK 协议的规范 JSON 摘要 (与 oversold 一致, 禁止 NaN)."""
+    raw = json.dumps(value, ensure_ascii=False, sort_keys=True,
+                     separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def make_unknown_fallback_protocol(
+    *, registered_at: str, development_started_at: str,
+    registration_receipt: str, data_version: str, data_sha256: str,
+    code_version: str, calendar_version: str,
+    historical_oos_used: bool, prospective_end: str | None = None,
+) -> dict:
+    """冻结 unknown→risk_off 研究协议, 与 oversold 版同构.
+
+    - 登记必须早于开发开始; 前瞻研究需显式 ``prospective_end`` 并随协议登记.
+    - data_sha256 固定完整输入快照; 前瞻路径用 ``baseline_sha256`` 追加.
+    - 不写盘、不发网络请求; 产出 dict + protocol_sha256 供外部审计登记.
+    """
+    registered = _study_time(registered_at)
+    if registered >= _study_time(development_started_at):
+        raise ValueError("缺少开发前登记")
+    if not isinstance(historical_oos_used, bool):
+        raise ValueError("必须明确声明历史样本外是否用于调参")
+    if not all((registration_receipt, data_version, code_version, calendar_version)):
+        raise ValueError("登记凭据、数据、代码、日历版本不能为空")
+    if len(data_sha256) != 64 or any(c not in "0123456789abcdef" for c in data_sha256):
+        raise ValueError("数据摘要必须为 SHA256")
+    if historical_oos_used:
+        if prospective_end is None:
+            raise ValueError("前瞻期终点必须随协议预先登记")
+        start = (registered.date() + timedelta(days=1)).isoformat()
+        if date.fromisoformat(prospective_end) <= date.fromisoformat(start):
+            raise ValueError("前瞻期终点必须晚于登记日")
+        oos = [start, prospective_end]
+    else:
+        oos = None  # 历史回放: 由样本日期 70/30 切分, 不预声明具体区间
+    protocol = {
+        "spec": json.loads(json.dumps(UNKNOWN_FALLBACK_SPEC, ensure_ascii=False)),
+        "registered_at": registered_at,
+        "development_started_at": development_started_at,
+        "registration_receipt": registration_receipt,
+        "data_version": data_version, "data_sha256": data_sha256,
+        "code_version": code_version, "calendar_version": calendar_version,
+        "historical_oos_used": historical_oos_used, "oos": oos,
+    }
+    protocol["protocol_sha256"] = unknown_fallback_digest(protocol)
+    return protocol
+
+
+def _split_by_date_70_30(rows: Sequence[dict]) -> tuple[list[dict], list[dict], str | None]:
+    """按 ISO 日期先后以 70/30 切分, 同一交易日的样本不跨期."""
+    dated = [r for r in rows if isinstance(r.get("date"), str) and r["date"]]
+    if not dated:
+        return [], [], None
+    days_sorted = sorted({r["date"] for r in dated})
+    if len(days_sorted) < 2:
+        return list(dated), [], days_sorted[-1]
+    pivot_idx = max(1, int(round(len(days_sorted) * 0.7)))
+    pivot_idx = min(pivot_idx, len(days_sorted) - 1)   # 确保 OOS 至少 1 天
+    cutoff = days_sorted[pivot_idx - 1]
+    train = [r for r in dated if r["date"] <= cutoff]
+    test  = [r for r in dated if r["date"] >  cutoff]
+    return train, test, cutoff
+
+
+def _is_risk_off_control(row: dict) -> bool:
+    return (row.get("board_regime_source") == "board_regime"
+            and row.get("board_regime_effective") == "risk_off")
+
+
+def _is_unknown_cohort(row: dict) -> bool:
+    return row.get("board_regime_source") == "unknown_to_conservative"
+
+
+def _period_summary(rows: Sequence[dict]) -> dict:
+    required = UNKNOWN_FALLBACK_SPEC["required_row_fields"]
+    total = len(rows)
+    complete = sum(1 for r in rows if all(r.get(k) is not None for k in required))
+    completeness = complete / total if total else 0.0
+    unknown_rows = [r for r in rows if _is_unknown_cohort(r)]
+    control_rows = [r for r in rows if _is_risk_off_control(r)]
+    return {
+        "n_rows": total,
+        "completeness": completeness,
+        "unknown_n": len(unknown_rows),
+        "risk_off_n": len(control_rows),
+        "unknown_days":  len({r.get("date") for r in unknown_rows if r.get("date")}),
+        "risk_off_days": len({r.get("date") for r in control_rows if r.get("date")}),
+    }
+
+
+# Deprecated: descriptive legacy counts only. Not an admission or validation test.
+def summarize_unknown_fallback_cohort(rows: Sequence[dict]) -> dict:
+    """纯描述: 按交易日 70/30 切分, 分别统计两组覆盖与完整率.
+
+    不计算 MAE 均值差或 CI (由下游研究脚本做, 这里只核对准入门槛的结构条件).
+    返回字段里的 ``admission`` 只记录是否满足 "每期每组 ≥30 独立交易日 + 完整率 ≥95%";
+    方向一致/CI 跨零等推断结论留待协议外的 CI 计算给出.
+    """
+    train, test, cutoff = _split_by_date_70_30(rows)
+    summary = {
+        "proposal": "EVO-20261106-1", "research_only": True,
+        "trading_authorized": False,
+        "cutoff_date": cutoff,
+        "train": _period_summary(train),
+        "oos":   _period_summary(test),
+    }
+    min_days = UNKNOWN_FALLBACK_SPEC["min_days_per_group_per_period"]
+    min_comp = UNKNOWN_FALLBACK_SPEC["field_completeness_min"]
+    gates = {}
+    for key in ("train", "oos"):
+        p = summary[key]
+        gates[key] = {
+            "unknown_days_ok":     p["unknown_days"]  >= min_days,
+            "risk_off_days_ok":    p["risk_off_days"] >= min_days,
+            "completeness_ok":     p["completeness"]  >= min_comp,
+        }
+        gates[key]["period_passed"] = all(gates[key].values())
+    summary["admission"] = {
+        "min_days_per_group_per_period": min_days,
+        "field_completeness_min":        min_comp,
+        "gates":        gates,
+        "structural_passed": gates["train"]["period_passed"] and gates["oos"]["period_passed"],
+        "diagnostic_only": True,
+        "note": "本表仅为原始计数，完整准入和区间检验须使用 evaluate_unknown_fallback",
+    }
+    return summary
+
+
+
+def _unknown_row_ok(row, day, end_day):
+    """Only a dated decision and its exact fifth-session label are usable."""
+    from zoneinfo import ZoneInfo
+
+    try:
+        decision = _study_time(row["decision_ts"])
+        vol_at = _study_time(row["prior_vol_asof"])
+        label = _study_time(row["mae_end_ts"])
+        recorded = _study_time(row["regime_recorded_at"])
+        et = ZoneInfo("America/New_York")
+        if decision.astimezone(et).date().isoformat() != day or vol_at > decision or recorded > decision:
+            return False
+        if label.astimezone(et).date().isoformat() != end_day or label <= decision:
+            return False
+        for key in ("prior_vol", "mae_5d_pct"):
+            if type(row[key]) not in (float, int) or not math.isfinite(row[key]):
+                return False
+        return (row["prior_vol"] >= 0 and row["side"] in ("long", "short") and
+                all(isinstance(row[k], str) and row[k].strip()
+                    for k in ("ticker", "prior_vol_bucket", "decision_id")) and
+                row["board_regime_effective"] == "risk_off" and
+                ((_is_unknown_cohort(row) and isinstance(row["board_regime_raw"], str)
+                  and row["board_regime_raw"].strip().lower() in ("", "unknown"))
+                 or (_is_risk_off_control(row) and row["board_regime_raw"] == "risk_off")))
+    except (ValueError, KeyError, TypeError, OverflowError):
+        return False
+
+
+def _matched_cluster_stats(groups, sessions):
+    """Equal-weight paired difference. Aggregate influence by date on BOTH sides."""
+    day_number = {day: i for i, day in enumerate(sessions)}
+    matched = defaultdict(lambda: [[], []])
+    for arm, group in enumerate(groups):
+        for row in group:
+            key = (row["ticker"], row["side"], row["prior_vol_bucket"], day_number[row["date"]] // 5)
+            matched[key][arm].append(row)
+    # Deterministic one-to-one matching without replacement or outcome sorting.
+    order = lambda r: (_study_time(r["decision_ts"]), r["decision_id"])
+    pairs = [(a, b) for left, right in matched.values()
+             for a, b in zip(sorted(left, key=order), sorted(right, key=order))]
+    days = [len({p[i]["date"] for p in pairs}) for i in (0, 1)]
+    result = {"matched_days": days, "pairs": len(pairs), "ci95": None, "direction": 0}
+    if min(days) < UNKNOWN_FALLBACK_SPEC["min_days_per_group_per_period"]:
+        return result
+    n = len(pairs)
+    scores = defaultdict(float)
+    means = []
+    for arm, sign in enumerate((1, -1)):
+        avg = math.fsum(pair[arm]["mae_5d_pct"] for pair in pairs) / n
+        means.append(avg)
+        for pair in pairs:
+            row = pair[arm]
+            scores[row["date"]] += sign * (row["mae_5d_pct"] - avg) / n
+    count = len(scores)
+    # Five-session forward labels overlap. Include zero-event sessions as gaps.
+    v = [scores.get(day, 0.0) for day in sessions]
+    variance = math.fsum(x*x for x in v)
+    for lag in range(1, 5):
+        variance += 2 * (1 - lag / 5) * math.fsum(x*y for x, y in zip(v, v[lag:]))
+    variance *= count / (count - 1)
+    if not math.isfinite(variance) or variance <= 0:
+        return result
+    delta, margin = means[0] - means[1], 1.959963984540054 * math.sqrt(variance)
+    if not math.isfinite(delta) or margin <= max(math.ulp(m) for m in means):
+        return result
+    low, high = delta - margin, delta + margin
+    result.update(difference_pct=delta, ci95=[low, high],
+                  direction=1 if low > 0 else -1 if high < 0 else 0)
+    return result
+
+
+def evaluate_unknown_fallback(rows, sessions, protocol, *, registered_digest):
+    """Exploratory descriptive diagnostic, never a confirmatory holdout claim."""
+    result = {"proposal": "EVO-20261106-1", "scope": "exploratory_only", "research_only": True,
+              "trading_authorized": False, "verdict": "insufficient_evidence"}
+    if not isinstance(protocol, dict):
+        return dict(result, reason="missing_registration")
+    try:
+        frozen = {k: v for k, v in protocol.items() if k != "protocol_sha256"}
+        if not registered_digest or registered_digest != protocol["protocol_sha256"] or (
+            unknown_fallback_digest(frozen) != registered_digest or
+            unknown_fallback_digest(protocol["spec"]) != unknown_fallback_digest(UNKNOWN_FALLBACK_SPEC)
+            or not all(isinstance(protocol[k], str) and protocol[k].strip()
+                       for k in ("registration_receipt", "code_version", "calendar_version", "data_version"))
+            or _study_time(protocol["registered_at"]) >= _study_time(protocol["development_started_at"])
+        ):
+            return dict(result, reason="registration_mismatch")
+        if protocol["historical_oos_used"] is not False or protocol["oos"] is not None:
+            return dict(result, reason="fresh_prospective_sample_required")
+        if unknown_fallback_digest({"sessions": sessions, "rows": rows}) != protocol["data_sha256"]:
+            return dict(result, reason="input_mismatch")
+        if not sessions or list(sessions) != sorted({date.fromisoformat(s).isoformat() for s in sessions}):
+            return dict(result, reason="invalid_calendar")
+        indices = {s: i for i, s in enumerate(sessions)}
+        seen = set()
+        for row in rows:
+            if not isinstance(row, dict) or row.get("date") not in indices:
+                return dict(result, reason="unassigned_day")
+            key = row.get("decision_id")
+            if not isinstance(key, str) or not key.strip() or key != key.strip() or key in seen:
+                return dict(result, reason="ambiguous_decision")
+            seen.add(key)
+        # sessions includes exactly five trailing label sessions. Split the
+        # decision calendar (not surviving rows), including zero-event days.
+        split = round((len(sessions) - 5) * 0.7)
+        if split <= 5 or split >= len(sessions) - 5:
+            return dict(result, reason="calendar_too_short")
+        result.update(oos_start=sessions[split], purged=0)
+        bins = {"train": [[], []], "oos": [[], []]}
+        counts = {"train": [0, 0], "oos": [0, 0]}
+        for row in rows:
+            i = indices[row["date"]]
+            if i + 5 >= len(sessions):
+                return dict(result, reason="unmatured_outcome")
+            if i < split <= i + 5:
+                result["purged"] += 1
+                continue
+            period = "train" if i < split else "oos"
+            if not (_is_unknown_cohort(row) or _is_risk_off_control(row)):
+                return dict(result, reason="unclassified_decision")
+            arm = 0 if _is_unknown_cohort(row) else 1
+            counts[period][arm] += 1
+            if _unknown_row_ok(row, sessions[i], sessions[i + 5]):
+                bins[period][arm].append(row)
+        for period in ("train", "oos"):
+            rates = [len(group) / n if n else 0 for group, n in zip(bins[period], counts[period])]
+            result[period] = {"complete": rates, "counts": counts[period]}
+            if min(rates) < UNKNOWN_FALLBACK_SPEC["field_completeness_min"]:
+                return dict(result, reason=period + "_incomplete")
+            stats = _matched_cluster_stats(bins[period], sessions)
+            result[period].update(stats)
+            if not stats["direction"]:
+                return dict(result, reason=period + "_insufficient_or_inconclusive")
+        if result["train"]["direction"] == result["oos"]["direction"]:
+            result["verdict"] = "stable_association_only"
+        else:
+            result["reason"] = "different_directions"
+        return result
+    except (ValueError, KeyError, TypeError, OverflowError):
+        return dict(result, reason="invalid_input")

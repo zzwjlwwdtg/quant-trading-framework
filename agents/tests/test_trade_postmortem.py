@@ -331,7 +331,7 @@ class TestEntryChain(unittest.TestCase):
     def test_load_entry_chain_snapshot_preferred(self):
         """entry_snapshots.jsonl にデータがある時は snapshot_source=entry_snapshot_file."""
         snapshot = {
-            "order_id": "101",
+            "order_id": "101", "ticker": "US.INTC", "ts": "2026-10-07T12:00:00Z",
             "decision": {
                 "action": "WATCH_BUY_PROBE", "confidence": 4,
                 "reason": "snapshot_reason",

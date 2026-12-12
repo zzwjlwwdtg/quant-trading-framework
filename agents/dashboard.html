@@ -791,6 +791,9 @@ async function loadJPGuidanceOnDemand(ticker, containerId) {
         ${upsideBadge}
         ${pegBadge}
       </div>
+      ${ac.peer_pe_skipped?.not_found ? '<div>部分同行估值缺失，数据源无此符号，24 小时后再查。</div>' : ''}
+      ${ac.peer_pe_skipped?.unsupported ? '<div>部分同行不在估值数据源覆盖范围，未计入中位数。</div>' : ''}
+      ${ac.peer_pe_skipped?.unavailable ? '<div>部分同行估值暂时无法获取，未计入中位数。</div>' : ''}
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:2px 10px; font-size:10px; color:var(--fg)">
         <span>前瞻 EPS: <b>${fmtNum(ac.forward_eps, 2)}</b> ${ac.eps_growth_pct != null ? `<span class="${pctCls(ac.eps_growth_pct)}" style="font-size:9px">${fmtPct(ac.eps_growth_pct)}</span>` : ''}</span>
         <span>前瞻 P/E: <b>${fmtNum(ac.forward_pe, 1)}x</b> ${ac.trailing_pe != null ? `<small class="muted" style="font-size:8px">TTM ${fmtNum(ac.trailing_pe, 1)}x</small>` : ''}</span>

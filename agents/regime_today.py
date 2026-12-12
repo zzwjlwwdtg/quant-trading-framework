@@ -313,19 +313,33 @@ def _alert_unknown_regime(inputs: dict) -> None:
 
 def detect_and_save_regime() -> dict:
     """pre-open 调用：算一次 → 写文件 → 返回 dict。"""
-    inputs = _build_board_inputs()
-    regime = _classify(inputs)
-    now_utc = datetime.now(timezone.utc)
-    today  = _market_date(now_utc)
+    try:
+        inputs = _build_board_inputs()
+        regime = _classify(inputs)
+        now_utc = datetime.now(timezone.utc)
+        today = _market_date(now_utc)
+        base_regime = _classify({**inputs, "short_style": {}})
+    except Exception:
+        logger.warning("[regime] compute_failed; no new snapshot")
+        raise
+    effective_regime = conservative_if_unknown(regime)
+    unknown_reason = _classify_unknown_reason(inputs) if is_unknown_regime(regime) else None
     info = {
         "date":   today,
         "regime": regime,
-        "base_regime": _classify({**inputs, "short_style": {}}),
+        "base_regime": base_regime,
         "short_style": inputs.get("short_style") or {},
         "ts":     now_utc.isoformat(),
         "ts_et":  now_utc.astimezone(ET).isoformat(),
         "inputs": inputs,
         "data_ok": regime != "unknown",
+        # EVO-20261106-1: 只读研究字段 —— 分离"分类器原始结论"与"下游若按
+        # conservative_if_unknown 消费会用到的有效结论", 以及 unknown 原因分类.
+        # 不改任何映射/下单行为; 供离线研究按日期切 70/30 train/OOS 后比较.
+        "raw_regime":        regime,
+        "effective_regime":  effective_regime,
+        "unknown_reason":    unknown_reason,
+        "generated_at":      now_utc.isoformat(),
     }
     atomic_write_json(REGIME_STATE_PATH, info)
     if regime == "unknown":
@@ -369,12 +383,65 @@ def _load_state(*, allow_stale: bool = False) -> dict | None:
 UNKNOWN_REGIMES = frozenset({"", "unknown"})
 CONSERVATIVE_FALLBACK_REGIME = "risk_off"
 
+# EVO-20261106-1: unknown 来源四分类 + 兜底. 研究只读, 不改映射或下单.
+UNKNOWN_REASON_SOURCE_MISSING   = "source_missing"     # 源数据缺失
+UNKNOWN_REASON_STALE            = "stale"              # state 文件过期
+UNKNOWN_REASON_COMPUTE_FAILED   = "compute_failed"     # 计算失败
+UNKNOWN_REASON_MODEL_UNDECIDABLE = "model_undecidable"  # 模型无法判定
+UNKNOWN_REASON_UNKNOWN          = "unknown"            # 无法还原原因
+_REQUIRED_INPUT_KEYS = (
+    "sox_mkt_today_pct", "sox_mkt_5d_pct", "sox_mkt_20d_pct", "spy_today_pct",
+)
+
+
+def _classify_unknown_reason(inputs: dict | None,
+                              *, had_exception: bool = False) -> str:
+    """只读分类: 为什么本次 regime 落到 unknown.
+
+    与 ``_classify`` 中的 unknown 判定条件保持一致 ——
+    SOX 5d/20d 必须非空, 且 SOX today 或 SPY today 至少一个非空. 不满足即判定为
+    ``source_missing``. 计算过程中的异常由 ``had_exception`` 显式告知, 优先返回
+    ``compute_failed``. 两类都排除后, 视为模型自身无法判定; 入参本身缺失则记为
+    无法还原的 ``unknown``.
+    """
+    if had_exception:
+        return UNKNOWN_REASON_COMPUTE_FAILED
+    if not isinstance(inputs, dict):
+        return UNKNOWN_REASON_UNKNOWN
+    sox_5d = inputs.get("sox_mkt_5d_pct")
+    sox_20d = inputs.get("sox_mkt_20d_pct")
+    sox_today = inputs.get("sox_mkt_today_pct")
+    spy_today = inputs.get("spy_today_pct")
+    if sox_5d is None or sox_20d is None or (sox_today is None and spy_today is None):
+        return UNKNOWN_REASON_SOURCE_MISSING
+    return UNKNOWN_REASON_MODEL_UNDECIDABLE
+
 
 def conservative_if_unknown(regime: str | None) -> str:
     """None / "" / "unknown" → risk_off; 其余原样返回."""
     if regime is None or str(regime).strip().lower() in UNKNOWN_REGIMES:
         return CONSERVATIVE_FALLBACK_REGIME
     return regime
+
+
+def is_unknown_regime(regime: str | None) -> bool:
+    """None / "" / "unknown" (大小写不敏感) 统一判定为 unknown."""
+    if regime is None:
+        return True
+    return str(regime).strip().lower() in UNKNOWN_REGIMES
+
+
+from contextvars import ContextVar
+_regime_evidence = ContextVar("regime_evidence", default=None)
+
+
+def read_regime_evidence():
+    token = _regime_evidence.set(None)
+    try:
+        value = get_today_regime()
+        return value, _regime_evidence.get()
+    finally:
+        _regime_evidence.reset(token)
 
 
 def get_today_regime(default: str = "unknown") -> str:
@@ -385,6 +452,7 @@ def get_today_regime(default: str = "unknown") -> str:
     返 'unknown'; 旧路径可显式传 default='neutral' 保留原行为.
     """
     data = _load_state()
+    _regime_evidence.set(data)
     if not data:
         return default
     regime = data.get("regime")
@@ -396,6 +464,31 @@ def get_today_regime(default: str = "unknown") -> str:
 def get_today_info(*, allow_stale: bool = False) -> dict:
     """完整的 regime info（含 inputs）。默认拒绝过期状态。"""
     return _load_state(allow_stale=allow_stale) or {}
+
+
+def get_unknown_reason_now() -> str | None:
+    """EVO-20261106-1 读时分类: 当前若按保守口径处理, unknown 的实际原因.
+
+    - 文件不存在 → ``unknown`` (无法还原原因)
+    - 文件日期 ≠ 今日市场日 → ``stale``
+    - 文件存在且日期一致:
+        · regime 非 unknown → None (不触发 fallback, 无原因)
+        · regime 为 unknown 且已登记 ``unknown_reason`` → 直接返回
+        · regime 为 unknown 缺字段 → 用当前 inputs 现算 (旧快照兼容)
+    """
+    data = _load_state(allow_stale=True)
+    if not data:
+        return UNKNOWN_REASON_UNKNOWN
+    expected = _market_date()
+    if data.get("date") != expected:
+        return UNKNOWN_REASON_STALE
+    regime = data.get("regime")
+    if not is_unknown_regime(regime):
+        return None
+    stored = data.get("unknown_reason")
+    if isinstance(stored, str) and stored:
+        return stored
+    return _classify_unknown_reason(data.get("inputs"))
 
 
 _REGIME_LABEL = {

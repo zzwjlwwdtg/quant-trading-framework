@@ -202,70 +202,135 @@ def _find_entry_buy_event(sell_order_id: str, ticker: str) -> dict | None:
     except OSError:
         return None
 
-    events = []
-    for line in text.splitlines():
-        line = line.strip()
-        if not line:
+    from execution_analytics import evidence_time
+    from math import isfinite
+    from collections import deque
+
+    if not ticker or not sell_order_id or sell_order_id in ("DRY", "missing"):
+        return None
+    queue = deque()
+    seen = set()
+    last = None
+    match = None
+    for line in text.splitlines(keepends=True):
+        if not line.strip():
             continue
         try:
-            ev = json.loads(line)
-            if not ev.get("dry_run", False):
-                events.append(ev)
-        except json.JSONDecodeError:
-            continue
-
-    open_q: dict[str, list[dict]] = {}
-
-    for ev in events:
-        tk = ev.get("ticker", "")
-        side = (ev.get("side") or "").upper()
-
-        if side == "BUY":
-            q = open_q.setdefault(tk, [])
-            q.append({"ev": ev, "qty": float(ev.get("qty") or 0)})
-
-        elif side in ("SELL", "SELL_ALL", "REDUCE"):
-            q = open_q.get(tk) or []
-            if not q:
-                continue
-            if str(ev.get("order_id")) == str(sell_order_id) and tk == ticker:
-                return q[0]["ev"]
-            # 消耗 FIFO (不是目标 SELL, 继续正常消耗)
-            remaining = float(ev.get("qty") or 0)
-            while remaining > 1e-9 and q:
-                pos = q[0]
-                close_qty = min(remaining, pos["qty"])
-                pos["qty"] -= close_qty
-                if pos["qty"] <= 1e-9:
-                    q.pop(0)
-                remaining -= close_qty
-
-    return None
-
-
-def _load_entry_snapshot(entry_order_id: str) -> dict | None:
-    """读取 EVO-20261119-1 建仓快照 (文件不存在时静默返回 None).
-
-    EVO-20261123-1: 只读, 不改快照文件.
-    快照文件在 EVO-20261119-1 合并前不存在, 此时降级到 trade_log 路径.
-    """
-    path = SIGNALS / "entry_snapshots.jsonl"
-    if not path.exists():
-        return None
-    try:
-        for line in path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
             try:
                 ev = json.loads(line)
-                if str(ev.get("order_id")) == str(entry_order_id):
-                    return ev
             except json.JSONDecodeError:
+                # A concurrent append may leave a partial tail beyond the requested sale.
+                if match is not None and not line.endswith(("\n", "\r")):
+                    continue
+                return None
+            if not isinstance(ev, dict):
+                return None
+            if ev.get("dry_run") or ev.get("ticker") != ticker:
                 continue
-    except OSError:
+            oid = str(ev.get("order_id") or "")
+            if match is not None:
+                # Later unrelated orders cannot change an earlier match.
+                if oid in (sell_order_id, str(match["order_id"])):
+                    return None
+                continue
+            side = str(ev.get("side") or "").upper()
+            if side not in ("BUY", "SELL", "SELL_ALL", "REDUCE"):
+                continue
+            when = evidence_time(ev.get("ts"))
+            qty = float(ev["qty"])
+            if (not when or (last and when < last) or oid in seen
+                    or oid in ("", "DRY", "missing") or isinstance(ev["qty"], bool)
+                    or not isfinite(qty) or qty <= 0):
+                return None
+            last = when
+            seen.add(oid)
+            if side == "BUY":
+                queue.append([ev, qty])
+            elif oid == sell_order_id:
+                # A sale spanning multiple submissions cannot identify one entry.
+                if not queue or qty > queue[0][1]:
+                    return None
+                match = queue[0][0]
+            else:
+                while qty > 0 and queue:
+                    consumed = min(qty, queue[0][1])
+                    queue[0][1] -= consumed
+                    qty -= consumed
+                    if queue[0][1] == 0:
+                        queue.popleft()
+        except (ValueError, TypeError, KeyError, OverflowError):
+            return None
+    return match
+
+
+def _load_entry_snapshot(entry_order_id: str, sell: dict) -> dict | None:
+    """Read legacy snapshots only on an unambiguous ID. No match by symbol alone."""
+    from execution_analytics import evidence_time
+    if entry_order_id in ("", "DRY", "missing"):
         return None
-    return None
+    found = None
+    try:
+        for line in (SIGNALS / "entry_snapshots.jsonl").read_text(encoding="utf8").splitlines():
+            if not line.strip():
+                continue
+            ev = json.loads(line)
+            if not isinstance(ev, dict) or str(ev.get("order_id")) != entry_order_id:
+                continue
+            if (found or ev.get("dry_run") or ev.get("side","BUY") != "BUY"
+                    or ev.get("ticker", sell["ticker"]) != sell["ticker"]):
+                return None
+            if "ts" in ev or "entry_ts" in ev:
+                stamp = evidence_time(ev.get("entry_ts") or ev.get("ts"))
+                end = evidence_time(sell.get("decision_ts"))
+                if not stamp or not end or stamp > end:
+                    return None
+            found = ev
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    return found
+
+
+def _matched_submission(buy, sell):
+    """Submission evidence, not an assertion that this lot filled or was later sold."""
+    from execution_analytics import evidence_time
+    snap = buy.get("entry_snapshot")
+    if not isinstance(snap, dict) or buy.get("dry_run") or buy.get("side") != "BUY":
+        return None
+    started = evidence_time(snap.get("ts"))
+    ended = evidence_time(sell.get("decision_ts"))
+    oid = str(buy.get("order_id") or "")
+    if (oid in ("", "DRY", "missing") or oid != str(snap.get("order_id"))
+            or buy.get("ticker") != sell.get("ticker") or not buy.get("ticker")
+            or snap.get("ticker") != buy.get("ticker")
+            or snap.get("stage") != "submitted" or not started or not ended
+            or started > ended or started != evidence_time(buy.get("ts"))):
+        return None
+    for key in ("entry_order_id", "buy_order_id"):
+        if sell.get(key) is not None and str(sell[key]) != oid:
+            return None
+    return snap
+
+
+def thesis_alignment_for(sell):
+    """Read-only attribution from dated evidence recorded on this sale, never today's list."""
+    from execution_analytics import evidence_time
+    missing = {"label": "insufficient_evidence", "research_only": True}
+    decision = sell.get("decision")
+    data = decision.get("thesis_at_decision") if isinstance(decision, dict) else None
+    if not isinstance(data, dict) or not data.get("version") or not sell.get("ticker"):
+        return missing
+    start = evidence_time(data.get("effective_from"))
+    observed = evidence_time(data.get("as_of"))
+    event = evidence_time(sell.get("decision_ts"))
+    if not (start and observed and event and start <= observed <= event
+            and data.get("ticker") == sell.get("ticker")):
+        return missing
+    label = {"avoid":"aligned", "cautious":"aligned",
+             "favor":"contrary", "neutral":"neutral"}.get(str(data.get("stance")))
+    if not label:
+        return missing
+    return {"label":label, "version":data["version"], "as_of":data["as_of"],
+            "scope":"static_lists_at_decision", "research_only":True}
 
 
 def load_entry_chain(sell: dict) -> dict:
@@ -305,8 +370,25 @@ def load_entry_chain(sell: dict) -> dict:
     entry_order_id = str(buy_ev.get("order_id") or "missing")
 
     # 2. 尝试 EVO-20261119-1 建仓快照 (快照优先, 未合并时降级 trade_log)
-    snapshot = _load_entry_snapshot(entry_order_id)
+    explicit_ids = [str(sell[k]) for k in ("entry_order_id", "buy_order_id") if sell.get(k)]
+    if "decision_ts" in sell:
+        from execution_analytics import evidence_time
+        submitted = evidence_time(buy_ev.get("ts"))
+        ended = evidence_time(sell.get("decision_ts"))
+        if not submitted or not ended or submitted > ended:
+            return {"read_only": True, "snapshot_source": "missing",
+                    "missing_reason": "entry_time_unverified"}
+    if any(oid != entry_order_id for oid in explicit_ids):
+        return {"read_only": True, "snapshot_source": "missing",
+                "missing_reason": "explicit_entry_id_conflicts_with_fifo"}
+    snapshot = _load_entry_snapshot(entry_order_id, sell)
     snapshot_source = "entry_snapshot_file" if snapshot else "trade_log"
+    if snapshot and not (snapshot.get("ts") or snapshot.get("entry_ts")):
+        snapshot_source_note = "legacy_unverified_time"
+        snapshot = None
+        snapshot_source = "trade_log"
+    else:
+        snapshot_source_note = None
 
     data_src = snapshot or buy_ev
     decision = data_src.get("decision") or {}
@@ -358,7 +440,10 @@ def load_entry_chain(sell: dict) -> dict:
         "read_only":        True,
         "proposal":         "EVO-20261123-1",
         "snapshot_source":  snapshot_source,
+        "snapshot_time_note": snapshot_source_note,
         "entry_order_id":   entry_order_id,
+        "submission_snapshot": _matched_submission(buy_ev, sell),
+        "pairing_basis": "trade_log_fifo_not_fill_ledger",
         "entry_ts":         buy_ev.get("ts")    or "missing",
         "entry_price":      buy_ev.get("price") if buy_ev.get("price") is not None else "missing",
         "entry_window":     buy_ev.get("window") or "missing",
@@ -403,21 +488,29 @@ def collect_sells(days: int = LOOKBACK_DAYS) -> list[dict]:
     since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     sells = [r for r in fill_ledger.statement_rows(n=500, since=since) if r["side"] == "SELL"]
     tl = {}
+    duplicates = set()
     try:
         for line in (SIGNALS / "trade_log.jsonl").read_text(encoding="utf-8").splitlines():
             try:
                 d = json.loads(line)
-                if d.get("order_id"):
-                    tl[str(d["order_id"])] = d
+                if isinstance(d, dict) and d.get("order_id"):
+                    oid = str(d["order_id"])
+                    if oid in tl:
+                        duplicates.add(oid)
+                    tl[oid] = d
             except json.JSONDecodeError:
                 continue
     except OSError:
         pass
     for s in sells:
-        e = tl.get(str(s["order_id"])) or {}
+        oid = str(s["order_id"])
+        e = tl.get(oid) or {}
         s["tag"] = e.get("tag") or ""
         s["decision_ts"] = e.get("ts") or s["ts"]
         s["decision"] = {k: v for k, v in (e.get("decision") or {}).items() if v not in (None, "", {})}
+        if (oid in duplicates or e.get("dry_run") or e.get("ticker") != s["ticker"]
+                or e.get("side") not in ("SELL", "SELL_ALL", "REDUCE") or not e.get("ts")):
+            s["decision"].pop("thesis_at_decision", None)
         s["mechanical_cash"] = "REBALANCE CASH" in s["tag"]
     return sells
 
@@ -1194,6 +1287,7 @@ def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
             "news_structured": news_structured,
             "news_evidence_summary": news_evidence_summary(news_structured),  # EVO-20261029-2
             "event_direction_banner": banners,                                # EVO-20261115-1
+            "thesis_alignment": thesis_alignment_for(sell),
             "entry_chain": entry_chain,                                       # EVO-20261123-1
             "shadow_signal_coverage": shadow_signal_coverage(sell),           # EVO-20261125-1
             "relative_strength": relative_strength,                           # EVO-20261125-2
@@ -1233,6 +1327,26 @@ def append_archive(rec: dict, path: Path | None = None) -> bool:
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     return True
+
+
+def summarize_stop_quotes(records: list[dict], *, incomplete_source: bool = False) -> dict:
+    """Fixed latest 20 by broker fill time; no substitution of undated events."""
+    from execution_analytics import evidence_time
+    stops = [r for r in records if "stop_quotes" in r]
+    dated = [(evidence_time(r.get("broker_fill_ts")), r) for r in stops]
+    unplaced = sum(ts is None for ts, _ in dated)
+    ordered = sorted(((ts, r) for ts, r in dated if ts is not None),
+                     key=lambda p: (p[0], str(p[1]["order_id"])), reverse=True)
+    selected = [r["stop_quotes"] for _, r in ordered[:20]]
+    full = sum(s["quote_coverage"] == "full" for s in selected)
+    return {"proposal": "EVO-20261112-1", "scope": "L1 only",
+            "stop_orders": len(stops), "missing_broker_time": unplaced,
+            "dated_sample": len(selected), "complete_orders": full,
+            "incomplete_source": incomplete_source,
+            "coverage": full / 20 if len(selected) == 20 and not unplaced and not incomplete_source else None,
+            "missing_by_phase": {p: sum(s["phases"][p] != "verified" for s in selected)
+                                 for p in ("trigger", "submit", "fill")},
+            "trading_authorized": False}
 
 
 def replay_execution_audit(
@@ -1348,6 +1462,12 @@ def replay_execution_audit(
             "cost": cost,
             "sort_ts": item.get("last_fill_ts") or item.get("submitted_ts"),
         }
+        if classify_sell(str(reason or "")).endswith("机械止损"):
+            from execution_analytics import stop_quote_evidence
+            record["stop_quotes"] = stop_quote_evidence(item)
+            record["broker_fill_ts"] = (item.get("last_fill_ts")
+                                        if item.get("verified_fill_time") else None)
+            record["local_observations"] = item.get("stop_observations")
         records.append(record)
         key = json.dumps([record[k] for k in ("reason", "session", "leveraged", "oversold")],
                          ensure_ascii=False)
@@ -1390,6 +1510,7 @@ def replay_execution_audit(
     )
     return {
         "proposal": "EVO-20261021-2",
+        "stop_quote_audit": summarize_stop_quotes(records, incomplete_source=bool(errors or unknown_reason)),
         "change": {"description": CHANGE_DESCRIPTION},
         "read_only": True,
         "validation_passed": coverage_ok and not errors and not invalid and not missing_sort_time,

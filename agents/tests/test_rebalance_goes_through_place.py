@@ -26,8 +26,14 @@ if str(AGENTS_DIR) not in sys.path:
 import paper_trader as pt
 
 
+REAL_FUND = pt._fund_buy_qty
+
 def _broker(order_id="R900"):
     b = MagicMock()
+    b.history_order_list_query.return_value = (pt.RET_OK, pd.DataFrame())
+    b.position_list_query.return_value = (pt.RET_OK, pd.DataFrame())
+    b.accinfo_query.return_value = (pt.RET_OK, pd.DataFrame([{"cash": 50000, "total_assets": 100000}]))
+    b.order_list_query.return_value = (pt.RET_OK, pd.DataFrame())
     b.place_order.return_value = (pt.RET_OK, pd.DataFrame([{"order_id": order_id}]))
     return b
 
@@ -86,6 +92,67 @@ class RebalanceUsesPlace(unittest.TestCase):
              patch.object(pt, "_portfolio_what_if", return_value={"allow_order": True}):
             pt.submit_rebalance_order("SHY", "BUY", 10, 82.0)
         self.assertEqual(broker.place_order.call_args.kwargs["price"], 82.0)
+
+
+    def setup_final(self):
+        import stop_line_guard
+        b = _broker()
+        for obj, name, val in [(pt,"DRY_RUN",False),(pt,"TRADE_LOG_PATH",self.td/"journal"),
+                               (stop_line_guard,"LINES",self.td/"lines")]:
+            self.stack.enter_context(patch.object(obj,name,val))
+        for name, val in [("_ctx_get",b),("_portfolio_what_if",{"allow_order":True})]:
+            self.stack.enter_context(patch.object(pt,name,return_value=val))
+        self.stack.enter_context(patch.object(pt,"_get_realtime_price",side_effect=lambda c,p:p))
+        return b
+
+    def test_trailing_observation_is_metadata_only(self):
+        import trade_postmortem
+        b = self.setup_final()
+        tag = "[TRAILING-STOP from high $100.00 → $80.00 (-20.0%)]"
+        for metadata in (None, {"stop_observed_at":"2026-12-11T12:00:00+00:00"}):
+            self.assertEqual(pt._place("US.MSFT",pt.TrdSide.SELL,5,80,tag=tag,
+                                       fill_outside_rth=True,buffer=.005,extra=metadata),"R900")
+        first, second = b.place_order.call_args_list
+        self.assertEqual(first,second)
+        self.assertEqual(first.kwargs["price"],79.6)
+        self.assertTrue(first.kwargs["fill_outside_rth"])
+        for e in self.events():
+            self.assertEqual(e["tag"],tag)
+            self.assertEqual(trade_postmortem.classify_sell(e["tag"]),trade_postmortem.classify_sell(tag))
+
+    def test_stop_aliases_journal_and_broker(self):
+        b = self.setup_final()
+        for key, target in [("US.MSFT","MSFT"),("MSFT","US.MSFT")]:
+            (self.td/"lines").write_text(json.dumps({key: {}}))
+            self.assertIsNone(pt.submit_rebalance_order(target,"BUY",1,100))
+        (self.td/"lines").write_text("{}")
+        pt.TRADE_LOG_PATH.write_text(json.dumps(dict(ticker="MSFT",side="SELL",tag="[TRAILING-STOP]")))
+        self.assertIsNone(pt.submit_rebalance_order("MSFT","BUY",1,100))
+        pt.TRADE_LOG_PATH.write_text("")
+        b.history_order_list_query.return_value = (pt.RET_OK,pd.DataFrame([
+            dict(code="US.MSFT",trd_side="SELL",dealt_qty=1)]))
+        self.assertIsNone(pt.submit_rebalance_order("MSFT","BUY",1,100))
+        b.place_order.assert_not_called()
+
+    def test_final_limit_guard(self):
+        b = self.setup_final()
+        self.assertIsNone(pt.submit_rebalance_order("MSFT","BUY",100,110))
+        b.place_order.assert_not_called()
+        self.assertEqual(pt.submit_rebalance_order("MSFT","BUY",100,99),"R900")
+
+    def test_ordinary_cash_only(self):
+        b = self.setup_final()
+        b.order_list_query.return_value = (pt.RET_OK,pd.DataFrame([
+            dict(order_status="SUBMITTED",trd_side="BUY",qty=qty,dealt_qty=dealt,
+                 price=100,code="US.AAA") for qty,dealt in [(20,0),(500,500)]]))
+        b.accinfo_query.return_value = (pt.RET_OK,pd.DataFrame([dict(cash=6000,total_assets=100000)]))
+        before = pt.cash_buy_counts["reduced"]
+        with patch.object(pt,"_fund_buy_qty",REAL_FUND),patch.object(pt,"_submit_funding_sells") as sell:
+            self.assertEqual(pt._place("US.MSFT",pt.TrdSide.BUY,150,100,buffer=0),"R900")
+            sell.assert_not_called()
+        self.assertEqual(pt.cash_buy_counts["reduced"],before+1)
+        b.place_order.assert_called_once()
+        self.assertLessEqual(b.place_order.call_args.kwargs["qty"],40)
 
 
 class RebalanceFillsSkipCohort(unittest.TestCase):

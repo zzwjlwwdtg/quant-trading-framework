@@ -76,13 +76,13 @@ class EarningsCalendarTests(unittest.TestCase):
                 patch.object(option_walls, "SIGNALS_DIR", tmp), \
                 patch.object(option_walls, "_CALENDAR_MEM", {}), \
                 patch.object(option_walls, "_fetch_earnings_remote", return_value=raw):
-            option_walls.get_earnings_events("NVDA", force=True)
+            option_walls.get_earnings_events("NVDA", force=True, today=date(2026, 11, 16))
             option_walls._CALENDAR_MEM.clear()
             with patch.object(
                 option_walls, "_fetch_earnings_remote",
                 side_effect=AssertionError("remote should not be called"),
             ):
-                cal = option_walls.get_earnings_events("NVDA")
+                cal = option_walls.get_earnings_events("NVDA", today=date(2026, 11, 16))
             self.assertEqual(cal["source"], "cache")
             self.assertFalse(cal["stale"])
             self.assertEqual(cal["events"][0]["date"], "2026-11-17")

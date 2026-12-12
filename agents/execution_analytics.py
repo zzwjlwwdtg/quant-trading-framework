@@ -244,7 +244,7 @@ def evidence_time(value):
     try:
         result = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
         return result.astimezone(timezone.utc) if result.utcoffset() is not None else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -771,3 +771,42 @@ def summarize_execution_log(path: Path, limit: int = 500) -> dict:
         "recent": final[-20:],
         "audit_integrity": verify_execution_log(path),
     }
+
+
+def stop_quote_evidence(item: dict) -> dict:
+    """EVO-20261112-1. Coverage of contemporaneous L1 ONLY, never inferred depth."""
+    stages = (("trigger", "trigger_ts"), ("submit", "submitted_ts"), ("fill", "last_fill_ts"))
+    times = [evidence_time(item.get(field)) for _, field in stages]
+    order = str(item.get("order_id") or "").strip()
+    ticker = _ticker(item.get("ticker"))
+    invalid = (not order or order.upper() in {"DRY", "NONE", "UNKNOWN"}
+               or item.get("side") != "SELL" or not ticker or item.get("anomalies")
+               or item.get("snapshot_conflict") or any(a > b for i, a in enumerate(times) if a
+                                                      for b in times[i+1:] if b))
+    status = {}
+    for (name, _), ts in zip(stages, times):
+        quote = item.get(name + "_quote")
+        if invalid:
+            status[name] = "ambiguous_order_or_sequence"
+        elif ts is None:
+            status[name] = "missing_event_time"
+        elif name == "fill" and item.get("verified_fill_time") is not True:
+            status[name] = "unverified_broker_timestamp"
+        elif not isinstance(quote, dict):
+            status[name] = "missing_quote"
+        elif (str(quote.get("order_id", order)) != order or
+              _ticker(quote.get("ticker", ticker)) != ticker):
+            status[name] = "foreign_quote"
+        elif (evidence_time(quote.get("ts")) != ts or
+              evidence_time(quote.get("available_ts")) != ts):
+            status[name] = "not_contemporaneous"
+        else:
+            bid, ask = quote.get("bid"), quote.get("ask")
+            valid = all(type(v) in (int, float) and math.isfinite(v) and v > 0
+                        for v in (bid, ask)) and bid <= ask
+            status[name] = "verified" if valid else "invalid_spread"
+    n = sum(v == "verified" for v in status.values())
+    return {"proposal": "EVO-20261112-1", "phases": status,
+            "quote_coverage": ("full" if n == 3 else "partial" if n else "missing"),
+            "scope": "L1 trigger, submit and final broker fill only",
+            "trading_authorized": False}

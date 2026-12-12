@@ -16,6 +16,7 @@ import yfinance as yf
 # 后缀 → 市场标识（供路由决策使用）
 _NON_US_SUFFIX_MARKET: dict[str, str] = {
     ".T":   "JP",    # 东京证券交易所 (日本)
+    ".TWO": "TW",
     ".TW":  "TW",    # 台湾证券交易所
     ".HK":  "HK",    # 香港交易所
     ".SS":  "SH",    # 上海证券交易所 (A股)
@@ -174,6 +175,76 @@ try:
     install_yahoo_404_hook()
 except Exception:
     pass
+
+
+def peer_valuation_info(symbol, cache_dir):
+    """Quote-summary cache is specific to this endpoint, never suppress quotes or orders."""
+    import hashlib
+    import re
+    import threading
+    import time
+    from pathlib import Path
+    from atomic_io import atomic_write_json, with_file_lock
+    from instrument_registry import exchange_for, normalize
+
+    if not isinstance(symbol, str):
+        return {}, "invalid"
+    sym = symbol.upper().strip()
+    if get_datasource_for(sym) != "yahoo" or exchange_for(sym) != "US":
+        return {}, "unsupported"
+    sym = normalize(sym).removeprefix("US.")
+    if not re.fullmatch(r"[A-Z][A-Z0-9-]{0,14}(?:\.[AB])?", sym):
+        return {}, "invalid"
+    marker = Path(cache_dir) / "peer_404" / (hashlib.sha256(sym.encode()).hexdigest()+".json")
+
+    class MissingSymbol(logging.Filter):
+        # Some versions of yfinance only emit an error log and return {}.
+        hit = False
+        thread = threading.get_ident()
+
+        def filter(self, record):
+            if record.thread == self.thread:
+                msg = record.getMessage()
+                match = re.search(r"\bsymbol:\s*([A-Za-z0-9.\-]+)", msg, re.I)
+                if "HTTP Error 404" in msg and match and match.group(1).rstrip(".").upper() == sym:
+                    self.hit = True
+            return True
+
+    def read_info():
+        try:
+            saved = json.loads(marker.read_text(encoding="utf-8"))
+            if (saved["symbol"] == sym and saved["status"] == 404
+                    and 0 <= time.time() - float(saved["ts"]) < 86400):
+                return {}, "not_found"
+        except (OSError, KeyError, TypeError, ValueError, OverflowError):
+            pass
+        tracker = MissingSymbol()
+        log = logging.getLogger("yfinance")
+        log.addFilter(tracker)
+        try:
+            ticker = safe_yf_ticker(sym, caller="webui.peer_valuation")
+            if ticker is None:
+                return {}, "unsupported"
+            info = ticker.info
+            if isinstance(info, dict) and info:
+                return info, "ok"
+        except Exception as exc:
+            if getattr(getattr(exc, "response", None), "status_code", None) != 404:
+                return {}, "unavailable"
+            tracker.hit = True
+            tracker.http_status = True
+        finally:
+            log.removeFilter(tracker)
+        if tracker.hit:
+            atomic_write_json(marker, {"symbol": sym, "status": 404, "ts": time.time(),
+                                       "source": "http" if getattr(tracker, "http_status", False) else "log"})
+            return {}, "not_found"
+        return {}, "unavailable"
+
+    try:
+        return with_file_lock(marker, read_info)
+    except (OSError, TimeoutError):
+        return {}, "unavailable"
 
 
 WATCHLIST = {

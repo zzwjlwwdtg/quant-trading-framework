@@ -853,16 +853,29 @@ def _account_cash_view() -> dict | None:
         pending_buy = pending_sell = 0.0
         pending_sell_codes: set[str] = set()
         ret_o, orders = ctx.order_list_query(trd_env=TRD_ENV, acc_id=ACC_ID)
-        if ret_o == RET_OK and orders is not None and not orders.empty:
+        if ret_o != RET_OK or orders is None:
+            logger.warning("[cash] order query unavailable, cannot verify reservations")
+            return None
+        if not orders.empty:
             for _, o in orders.iterrows():
                 status = str(o.get("order_status", "")).upper().split(".")[-1]
                 if status not in _OPEN_ORDER_STATUSES:
                     continue
                 left = float(o.get("qty", 0) or 0) - float(o.get("dealt_qty", 0) or 0)
                 px = float(o.get("price", 0) or 0)
+                import math
+                side = str(o.get("trd_side", "")).upper()
+                if not side.endswith(("BUY", "SELL")) or not math.isfinite(left) or not math.isfinite(px):
+                    logger.warning("[cash] invalid open order side or amount")
+                    return None
+                if left == 0 and float(o.get("qty") or 0) > 0:
+                    continue  # broker status update lag, zero shares outstanding
+                if side.endswith("BUY") and (left <= 0 or px <= 0 or not o.get("qty")
+                        or float(o.get("dealt_qty") or 0) < 0):
+                    logger.warning("[cash] invalid outstanding buy reservation")
+                    return None
                 if left <= 0 or px <= 0:
                     continue
-                side = str(o.get("trd_side", "")).upper()
                 if side.endswith("BUY"):
                     pending_buy += left * px
                 else:
@@ -870,7 +883,7 @@ def _account_cash_view() -> dict | None:
                     pending_sell_codes.add(str(o.get("code", "")))
         return {
             "cash": cash, "nav": nav,
-            "pending_buy": round(pending_buy, 2), "pending_sell": round(pending_sell, 2),
+            "pending_buy": pending_buy, "pending_sell": round(pending_sell, 2),
             "pending_sell_codes": pending_sell_codes,
             # 可用现金 = 现金 - 未成交买单占用 + 未成交卖单回款 - 底线
             "available": round(cash - pending_buy + pending_sell - CASH_FLOOR_USD, 2),
@@ -910,30 +923,39 @@ def _submit_funding_sells(sells: list[dict], reason: str) -> list[str]:
     return done
 
 
+def _confirmed_buy_cash(view, *, rebalance=False):
+    """Unfilled sale proceeds can prevent duplicate funding but cannot finance a buy."""
+    import math
+    if not view:
+        return 0.0
+    try:
+        cash, pending, nav = (float(view[k]) for k in ("cash", "pending_buy", "nav"))
+        if not all(map(math.isfinite, (cash, pending, nav))) or pending < 0 or nav <= 0:
+            return 0.0
+        floor = CASH_FLOOR_USD
+        if rebalance:
+            from auto_rebalance import _CASH_FLOOR_PCT
+            floor = max(floor, nav * _CASH_FLOOR_PCT / 100)
+        return max(0.0, cash - pending - floor)
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return 0.0
+
+
+from collections import Counter as _CashCounter
+cash_buy_counts = _CashCounter()  # process-local, no account identifiers
+
+
 def _fund_buy_qty(code: str, qty: int, order_price: float) -> int:
-    """规则 A: 返回现金能覆盖的买入股数 (必要时先卖 SHY 补足). 0 = 放弃."""
-    view = _account_cash_view()
-    if view is None:
-        logger.error(f"[cash] SKIP BUY {code}: 无法确认现金, fail-closed")
+    """Size only against existing cash. No irreversible funding leg before BUY gates."""
+    import math
+    if not math.isfinite(order_price) or order_price <= 0 or qty <= 0:
         return 0
-    cost = qty * order_price
-    avail = view["available"]
-    if avail >= cost:
-        return qty
-    shortfall = cost - avail
-    sources = tuple(c for c in BUY_FUNDING_SOURCES
-                    if c != code and c not in view["pending_sell_codes"])
-    sells, remaining = plan_funding_sells(shortfall, _sellable_holdings(sources), sources)
-    submitted = _submit_funding_sells(sells, f"fund BUY {code} x{qty}") if sells else []
-    funded = sum(s["usd"] for s in sells if any(x.startswith(s["code"]) for x in submitted))
-    affordable = int(max(0.0, avail + funded) // order_price) if order_price > 0 else 0
-    new_qty = min(qty, affordable)
-    logger.warning(
-        f"[cash] BUY {code} x{qty} 需 ${cost:,.0f}, 可用现金 ${avail:,.0f} "
-        f"(现金 ${view['cash']:,.0f}, 挂单买 ${view['pending_buy']:,.0f}/卖 ${view['pending_sell']:,.0f}); "
-        f"卖 SHY 补足: {submitted or '无可卖'} → 买入 {new_qty} 股"
-    )
-    return new_qty
+    confirmed = _confirmed_buy_cash(_account_cash_view())
+    affordable = min(qty, int(confirmed // order_price))
+    if affordable < qty:
+        cash_buy_counts["reduced" if affordable else "skipped"] += 1
+        logger.warning(f"[cash] BUY {code} limited to {affordable} by confirmed cash")
+    return affordable
 
 
 def restore_cash_floor() -> list[str]:
@@ -1450,6 +1472,32 @@ def _capture_live_quote(code: str, fallback: float) -> dict:
              "staleness_sec": staleness}
 
 
+def _annotate_trade(entry, decision):
+    """Additional evidence stays on this exact order. Never use a later market snapshot."""
+    try:
+        import json
+        fields = {"freshness_shadow": decision.get("freshness_shadow"),
+                  "thesis_at_decision": decision.get("thesis_at_decision")}
+        additions = {}
+        if (entry["side"].strip().upper() == "BUY" and not entry["dry_run"]
+                and entry["order_id"] and entry["order_id"] != "DRY"):
+            gate = decision.get("claude_gate") or {}
+            additions["entry_snapshot"] = {
+                "proposal": "EVO-20261119-1", "schema": 1, "stage": "submitted",
+                "order_id": str(entry["order_id"]), "ticker": entry["ticker"],
+                "ts": entry["ts"], "trigger_price": entry["trigger_price"],
+                "live_quote": entry.get("live_quote"), "quote_source": entry.get("quote_source"),
+                "gate": {k: gate.get(k) for k in ("provider", "verdict", "confidence")}
+                        if isinstance(gate, dict) else {},
+                "stop_ref": decision.get("stop_ref")}
+        # Do not risk losing a trade record when optional diagnostic values are malformed.
+        fields, additions = json.loads(json.dumps([fields, additions], allow_nan=False))
+        entry["decision"].update(fields)
+        entry.update(additions)
+    except (TypeError, ValueError, KeyError, AttributeError, RecursionError, OverflowError):
+        return
+
+
 def _log_trade(ticker: str, side: str, qty: int, price: float,
                 order_id: str | None, tag: str, decision: dict | None = None,
                 mkt: dict | None = None, window: str | None = None,
@@ -1491,6 +1539,10 @@ def _log_trade(ticker: str, side: str, qty: int, price: float,
                 "confidence": decision.get("confidence"),
                 "reason":     (decision.get("reason") or "")[:120],
                 "regime":     decision.get("regime"),
+                **{k: decision[k] for k in (
+                    "board_regime_raw", "board_regime_effective", "board_regime_source",
+                    "regime_unknown_reason", "regime_recorded_at"
+                ) if k in decision},
                 "engine":     decision.get("engine"),
                 "score_breakdown": decision.get("score_breakdown"),
                 "earnings_guard":  decision.get("earnings_guard"),
@@ -1513,6 +1565,7 @@ def _log_trade(ticker: str, side: str, qty: int, price: float,
                 "bb_pct":   mkt.get("bb_pct"),
             },
         }
+        _annotate_trade(entry, decision)
         if extra:
             entry["context"] = extra
         with open(path, "a", encoding="utf-8") as f:
@@ -1589,7 +1642,8 @@ def _place(code: str, side, qty: int, price: float, tag: str = "",
     # live market path.
     extra = dict(extra or {})
     portfolio_gate = _portfolio_what_if(code, side_label.strip(), qty, price)
-    if is_sim_active_trading() and not portfolio_gate.get("allow_order", False):
+    if (is_sim_active_trading() and not portfolio_gate.get("allow_order", False)
+            and not (side == TrdSide.BUY and (decision or {}).get("engine") == "rebalance")):
         portfolio_gate["sim_active_override"] = True
         portfolio_gate["allow_order"] = True
         logger.warning(
@@ -1701,6 +1755,20 @@ def _place(code: str, side, qty: int, price: float, tag: str = "",
             logger.warning(f"[trader] SKIP BUY {code} at live ${_chk_price:.2f} "
                            f"(order ${order_price:.2f}): {_why_final}")
             return None
+    if side == TrdSide.BUY and not DRY_RUN:
+        # Re-read broker cash after potential funding sells and final quote selection.
+        # Never submit a second funding sell here. Reject if final limit is not covered.
+        import math
+        account = _account_cash_view()
+        rebalance = (decision or {}).get("engine") == "rebalance"
+        confirmed = _confirmed_buy_cash(account, rebalance=rebalance)
+        if not math.isfinite(order_price) or order_price <= 0 or qty * order_price > confirmed:
+            cash_buy_counts["final_rejection"] += 1
+            logger.warning(f"[cash] SKIP BUY {code}: final limit not covered by confirmed cash")
+            return None
+        if rebalance and not _rebalance_buy_safe(code, qty, order_price, account):
+            logger.warning(f"[rebalance] final exposure or exit check rejected {code}")
+            return None
     rth_label = "+RTHx" if fill_outside_rth else ""
     ref_label = f"ref {ref_price:.2f}" + (f" / daily {price:.2f}" if ref_price != price else "")
     execution_plan = estimate_execution(
@@ -1744,6 +1812,9 @@ def _place(code: str, side, qty: int, price: float, tag: str = "",
         })
         return "DRY"
     ctx = _ctx_get()
+    # Store local observation times separately from authoritative exchange timestamps.
+    if extra.get("stop_observed_at") and side_label.strip() == "SELL":
+        extra["first_submit_attempt_at"] = datetime.now(timezone.utc).isoformat()
     try:
         ret, info = ctx.place_order(
             price=order_price, qty=float(qty), code=code,
@@ -1768,6 +1839,13 @@ def _place(code: str, side, qty: int, price: float, tag: str = "",
                price_snapshot=price_snapshot)
     append_execution_event(EXECUTION_LOG_PATH, {
         "event": "submitted",
+        **({"stop_observations": {
+            "trigger_observed_at": extra["stop_observed_at"],
+            "first_submit_attempt_at": extra["first_submit_attempt_at"],
+            "ack_recorded_at": datetime.now(timezone.utc).isoformat(),
+            "trigger_input_price": price,
+            "source": "local_clock_not_market_quote",
+        }} if "first_submit_attempt_at" in extra and "stop_observed_at" in extra else {}),
         "order_id": str(oid),
         "ticker": code,
         "side": side_label.strip(),
@@ -1923,6 +2001,8 @@ def refresh_execution_ledger() -> None:
             "quality": quality,
             # 2026-10-19: ts 是对账记录时刻 (可能比实际成交晚几小时, 例: 10/16 TQQQ 12:02 买 / 14:58 卖,
             # 都在 15:45 对账时才记 → 看板显示成同一分钟). 另存券商时间, ts 语义不变 (哈希链兼容).
+            "broker_time_source": ("order_updated" if row.get("updated_time")
+                                   else "order_created" if row.get("create_time") else "missing"),
             "broker_time": broker_time_to_utc_iso(row.get("updated_time") or row.get("create_time")),
             "broker_time_raw": str(row.get("updated_time") or row.get("create_time") or ""),
         })
@@ -2542,7 +2622,8 @@ def _monitor_software_stops_unlocked() -> list[str]:
             tag=tag,
             buffer=0.005,
             fill_outside_rth=True,
-            extra={"risk_exit": "software_stop", "stop_price": stop_price},
+            extra={"risk_exit": "software_stop", "stop_price": stop_price,
+                   "stop_observed_at": datetime.now(timezone.utc).isoformat()},
         )
         if oid is None:
             logger.error(f"[trader] SOFTWARE STOP exit failed for {ticker}; remains armed")
@@ -2668,7 +2749,8 @@ def _execute_unlocked(ticker: str, decision: dict, mkt: dict, window: str | None
             tag = f"[TRAILING-STOP from high ${entry_high:.2f} → ${cur_price:.2f} ({(cur_price-entry_high)/entry_high*100:+.1f}%)]"
             oid = _place(ticker, TrdSide.SELL, qty, cur_price, tag=tag,
                          buffer=win_cfg.get("buffer", 0.005),
-                         fill_outside_rth=win_cfg.get("fill_outside_rth", False))
+                         fill_outside_rth=win_cfg.get("fill_outside_rth", False),
+                         extra={"stop_observed_at": datetime.now(timezone.utc).isoformat()})
             if oid:
                 import stop_line_guard
                 stop_line_guard.record(ticker, stop_line_guard.trailing_line(entry_high, ts_pct), "trailing_stop", cur_price)
@@ -3254,6 +3336,69 @@ def _cli_status():
         print("(无)")
 
 
+def _rebalance_buy_safe(code, qty, limit, account):
+    """Last pre-submit check. No time-based re-entry optimization."""
+    import json
+    import math
+    import auto_rebalance as ar
+    import stop_line_guard as guard
+    try:
+        tk = code.removeprefix("US.")
+        if tk not in ar._TARGET_TEMPLATE or _open_order_tickers() != set():
+            return False
+        if guard.LINES.exists():
+            lines = json.loads(guard.LINES.read_text(encoding="utf8"))
+            if not isinstance(lines, dict) or any(guard._key(k) == code for k in lines):
+                return False
+        # The trade log is a submission journal. A stop submission cannot be
+        # cleared by another submission. Require broker-confirmed re-entry.
+        last_stop = False
+        if TRADE_LOG_PATH.exists():
+            with TRADE_LOG_PATH.open(encoding="utf8") as log:
+                for line in log:
+                    if not line.strip():
+                        continue
+                    row = json.loads(line)
+                    if row.get("dry_run") or guard._key(row.get("ticker")) != code:
+                        continue
+                    if row.get("side") == "SELL" and ("STOP" in str(row.get("tag")).upper()
+                            or (row.get("context") or {}).get("risk_exit")):
+                        last_stop = True
+        # Check broker-side protection and manual sells, even when locally unlogged.
+        # Don't infer execution from submitted or canceled orders.
+        end = datetime.now(timezone.utc).date() + timedelta(days=1)
+        start = end - timedelta(days=RECONCILE_LOOKBACK_DAYS - 1)
+        ret, hist = _ctx_get().history_order_list_query(
+            trd_env=TRD_ENV, acc_id=ACC_ID, start=f"{start} 00:00:00", end=f"{end} 23:59:59")
+        if ret != RET_OK or hist is None:
+            return False
+        for _, row in hist.iterrows():
+            if guard._key(row.get("code")) != code:
+                continue
+            dealt = float(row.get("dealt_qty"))
+            if not math.isfinite(dealt) or dealt < 0:
+                return False
+            if dealt > 0 and not str(row.get("trd_side")).upper().endswith("BUY"):
+                return False
+        book = _broker_position_truth()
+        if book is None or (last_stop and code not in book):
+            return False
+        nav = account["nav"]
+        held = {}
+        for symbol, pos in book.items():
+            price = pos["nominal_price"]
+            if not math.isfinite(price) or price <= 0 or not math.isfinite(pos["qty"]) or pos["qty"] <= 0:
+                return False
+            held[symbol.removeprefix("US.")] = 100 * pos["qty"] * (
+                max(price, limit) if symbol == code else price) / nav
+        allowed, _ = ar._guard_increases(
+            [dict(ticker=tk, side="BUY", qty=qty, price=limit)], held, nav, [])
+        return bool(allowed)
+    except Exception as exc:
+        logger.warning(f"[rebalance] broker evidence incomplete: {type(exc).__name__}")
+        return False
+
+
 def submit_rebalance_order(ticker: str, side: str, qty: int, price: float,
                             reason: str = "auto_rebalance") -> str | None:
     """公开 API: auto_rebalance 模块用这个提交订单, 不走 decision engine + gate.
@@ -3268,6 +3413,23 @@ def submit_rebalance_order(ticker: str, side: str, qty: int, price: float,
     DRY_RUN 模式下只 log 不发单.
     """
     code = ticker if ticker.startswith("US.") else f"US.{ticker}"
+    if not isinstance(side, str) or side.upper() not in ("BUY", "SELL"):
+        return None
+    if side.upper() == "BUY":
+        # Rebalance cannot clear a stop. Require release through the regular
+        # fill-confirmation or explicit manual-clear path. No guessed cooldown.
+        import stop_line_guard
+        import json
+        try:
+            lines = json.loads(stop_line_guard.LINES.read_text(encoding="utf8"))
+            if not isinstance(lines, dict) or code in {stop_line_guard._key(k) for k in lines}:
+                logger.warning(f"[rebalance] active or invalid stop state: {code}")
+                return None
+        except FileNotFoundError:
+            pass  # first run before any stop line has been recorded
+        except (OSError, ValueError):
+            logger.warning("[rebalance] cannot verify stop state")
+            return None
     side_enum = TrdSide.BUY if side.upper() == "BUY" else TrdSide.SELL
     side_label = side.upper()
     tag = f"[REBALANCE {reason}]"

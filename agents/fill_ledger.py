@@ -577,6 +577,27 @@ def sell_execution_evidence(
             result.setdefault("confirmed_ts", confirmed[0].get("ts"))
         if submitted and isinstance(submitted[0].get("quote"), dict):
             result.setdefault("submit_quote", submitted[0]["quote"])
+        # Keep snapshot conflicts separate from trading/accounting anomalies.
+        # No substitution of receipt-time quotes for the final broker execution.
+        result["snapshot_conflict"] = (
+            len(triggered) > 1 or any(
+                row.get("ticker") and canonical_ticker(row["ticker"]) != result["ticker"]
+                for row in events)
+            or any(row.get("quote") is not None and result.get(name) != row["quote"]
+                   for name, stage in (("trigger_quote", triggered), ("submit_quote", submitted))
+                   for row in stage)
+        )
+        if len(submitted) == 1 and isinstance(submitted[0].get("stop_observations"), dict):
+            result["stop_observations"] = submitted[0]["stop_observations"]
+        if all_fill_times_known:
+            latest = [row for row, ts in zip(valid_fills, fill_times) if ts == max(known_times)]
+            result["verified_fill_time"] = all(
+                row.get("broker_time_source") == "execution" for row in latest)
+            quotes = [row["fill_quote"] for row in latest if isinstance(row.get("fill_quote"), dict)]
+            if quotes and all(q == quotes[0] for q in quotes):
+                result["fill_quote"] = quotes[0]
+            elif quotes:
+                result["snapshot_conflict"] = True
         output.append(result)
     return output
 

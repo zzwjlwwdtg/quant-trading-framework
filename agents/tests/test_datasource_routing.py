@@ -427,7 +427,7 @@ _BARE_TICKER_ALLOWLIST = {
     "_benchmark_report.py": 1, "_build_liquidity_history.py": 1,
     "_credit_warning_test.py": 1, "_data_source_health.py": 1,
     "_flow_history_test.py": 1, "_usd_regime_test.py": 1, "backtest_engine.py": 1,
-    "bond_monitor.py": 19, "capital_flow.py": 1, "cn_brief/overseas.py": 1,
+    "bond_monitor.py": 17, "capital_flow.py": 1, "cn_brief/overseas.py": 1,
     "commodity_overlay.py": 1, "daily_review.py": 1,
     "data_feeds.py": 4,   # 含 safe_yf_ticker 本身
     "equity_curve.py": 1, "hmm_regime.py": 2, "jp_social_reco/backtest.py": 1,
@@ -436,7 +436,7 @@ _BARE_TICKER_ALLOWLIST = {
     "overnight_intraday.py": 1, "overnight_regime.py": 1, "paper_trader.py": 3,
     "policy_toolkit_tracker.py": 1, "public_stock.py": 2, "sector_regime.py": 2,
     "semi_risk_guard.py": 1, "stop_gap_research.py": 1, "trade_postmortem.py": 3,
-    "webui.py": 11,
+    "webui.py": 10,
 }
 
 

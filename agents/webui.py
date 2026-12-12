@@ -2454,23 +2454,30 @@ def _fetch_peer_median_pe(ticker: str) -> dict | None:
         peer_tickers = [p.get("ticker") for p in peers if p.get("ticker")]
         if not peer_tickers:
             return None
-        import yfinance as yf
-        pes = []
-        for pt in peer_tickers[:6]:   # 上限 6 家避免超时
-            try:
-                info = yf.Ticker(pt).info or {}
-                pe = info.get("forwardPE") or info.get("trailingPE")
-                if pe and 3 < float(pe) < 200:
-                    pes.append({"ticker": pt, "pe": round(float(pe), 2)})
-            except Exception:
+        from data_feeds import peer_valuation_info
+        from instrument_registry import normalize
+        pes, skipped, seen = [], {}, set()
+        for pt in peer_tickers[:6]:
+            if not isinstance(pt, str):
                 continue
-        if not pes:
+            key = normalize(pt)
+            if key in seen:
+                continue
+            seen.add(key)
+            info, status = peer_valuation_info(pt, _WEBUI_CACHE_DIR)
+            if status != "ok":
+                skipped[status] = skipped.get(status, 0) + 1
+                continue
+            pe = _finite_number(info.get("forwardPE") or info.get("trailingPE"))
+            if pe is not None and 3 < pe < 200:
+                pes.append({"ticker": key.removeprefix("US."), "pe": round(pe, 2)})
+        if not pes and not skipped:
             return None
-        pe_vals = [p["pe"] for p in pes]
         return {
-            "median":  round(statistics.median(pe_vals), 2),
+            "median": round(statistics.median(p["pe"] for p in pes), 2) if pes else None,
             "n_peers": len(pes),
-            "peers":   pes,
+            "peers": pes,
+            "skipped": skipped,
         }
     except Exception:
         return None
@@ -2794,7 +2801,7 @@ def _fetch_analyst_consensus(
         peer_pe = _fetch_peer_median_pe(ticker) if ticker else None
         implied_peer_median = None
         implied_peer_upside = None
-        if peer_pe and forward_eps:
+        if peer_pe and peer_pe.get('median') is not None and forward_eps:
             implied_peer_median = round(forward_eps * peer_pe["median"], 2)
             if current_price and current_price > 0:
                 implied_peer_upside = round(
@@ -2835,6 +2842,7 @@ def _fetch_analyst_consensus(
             "peer_pe_median":          peer_pe["median"] if peer_pe else None,
             "peer_pe_n_peers":         peer_pe["n_peers"] if peer_pe else None,
             "peer_pe_details":         peer_pe["peers"] if peer_pe else None,
+            "peer_pe_skipped":         peer_pe.get("skipped", {}) if peer_pe else {},
             "implied_peer_median":     implied_peer_median,
             "implied_peer_upside":     implied_peer_upside,
             "source":             "yfinance analyst aggregation",

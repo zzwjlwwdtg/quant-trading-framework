@@ -48,13 +48,13 @@ class FundBuy(unittest.TestCase):
             self.assertEqual(pt._fund_buy_qty("US.MSFT", 10, 500.0), 10)
             sub.assert_not_called()
 
-    def test_pending_buys_consume_cash_and_shy_funds_rest(self):
-        # 现金 6000 但已有 2000 未成交买单 → 可用 4000; 买 5000 → 卖 SHY 13 股 (ceil(1000/80))
+    def test_pending_buys_consume_cash_no_advance_sale(self):
+        # 现金 6000 但已有 2000 未成交买单 → 可用 4000; 买 5000 → 只允许 8 股，不提前卖出 SHY
         with patch.object(pt, "_account_cash_view", return_value=_view(6_000, pending_buy=2_000)), \
              patch.object(pt, "_sellable_holdings", return_value={"US.SHY": {"qty": 500, "price": 80.0}}), \
              patch.object(pt, "_submit_funding_sells", side_effect=lambda s, r: [f"{x['code']} -{x['qty']}" for x in s]) as sub:
-            self.assertEqual(pt._fund_buy_qty("US.MSFT", 10, 500.0), 10)
-            self.assertEqual(sub.call_args[0][0][0]["qty"], 13)
+            self.assertEqual(pt._fund_buy_qty("US.MSFT", 10, 500.0), 8)
+            sub.assert_not_called()
 
     def test_negative_cash_no_shy_skips(self):
         with patch.object(pt, "_account_cash_view", return_value=_view(-300_000)), \
@@ -66,8 +66,8 @@ class FundBuy(unittest.TestCase):
         with patch.object(pt, "_account_cash_view", return_value=_view(1_000)), \
              patch.object(pt, "_sellable_holdings", return_value={"US.SHY": {"qty": 25, "price": 80.0}}), \
              patch.object(pt, "_submit_funding_sells", side_effect=lambda s, r: [f"{x['code']} -{x['qty']}" for x in s]):
-            # 1000 + 25*80=2000 → 3000 // 500 = 6 股
-            self.assertEqual(pt._fund_buy_qty("US.MSFT", 10, 500.0), 6)
+            # 未成交的筹资单不能增加可用现金
+            self.assertEqual(pt._fund_buy_qty("US.MSFT", 10, 500.0), 2)
 
     def test_unknown_cash_fail_closed(self):
         with patch.object(pt, "_account_cash_view", return_value=None):
@@ -78,7 +78,7 @@ class FundBuy(unittest.TestCase):
              patch.object(pt, "_sellable_holdings", return_value={"US.SHY": {"qty": 500, "price": 80.0}}) as hold, \
              patch.object(pt, "_submit_funding_sells", return_value=[]):
             self.assertEqual(pt._fund_buy_qty("US.SHY", 10, 80.0), 0)
-            self.assertEqual(hold.call_args[0][0], ())
+            hold.assert_not_called()
 
 
 class PlaceGate(unittest.TestCase):

@@ -12,11 +12,12 @@ auto_rebalance.py — 每日 pre-close 一次的自动组合再平衡
 
 CLI:
     python auto_rebalance.py --dry-run   # 打印计划不下单
-    python auto_rebalance.py             # 真跑 (受 AUTO_REBALANCE_ENABLED 控制)
+    python auto_rebalance.py             # CLI 仅预演
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 from collections import defaultdict
@@ -25,12 +26,12 @@ from pathlib import Path
 
 from config import SIGNALS_DIR, MOVE_WARN, MOVE_CRISIS, MOVE_EXTREME, HY_OAS_WARN_BPS
 from notifier import logger
+from trading_contracts import BUY_ACTIONS, SELL_ACTIONS, REDUCE_ACTIONS, NON_EXECUTING_BULLISH_ACTIONS
 
 
 # ── Thesis 目标权重模板 ──────────────────────────────────────────────────────
 # 从 project_thesis_2026Q3.md: bond+cloud long, avoid semi
-# 每个 ticker 给一个"满配"目标 (信号 conf ≥ 5 时的上限), 系统按当前 conf 缩放.
-# 总和 ≥ 100% 是故意的: 让 conf 权重决定实际 sum, 通常落在 70-85%.
+# max_pct 是乘数前的基准。实际合计、叠加偏离与调仓门槛见 allocation_audit。
 _TARGET_TEMPLATE = {
     # === Bond 长仓 (thesis 主力) ===
     "SHY":  {"class": "bond", "max_pct": 25.0, "min_conf": 2, "note": "1-3Y Treasury"},
@@ -404,26 +405,37 @@ def _log_jpy_relief_shadow(mc: dict) -> None:
         pass
 
 
-def _load_liquidity_state() -> tuple[int, list[str]]:
+def _load_liquidity_details() -> tuple[int, list[str], list[str]]:
     """从 bond_monitor cache 读 3 指标, 算 crisis level. 12h 内 fresh 才用.
     cache 文件名带 _v2 后缀 (webui 版本化)."""
     from datetime import datetime
     cache_dir = Path(SIGNALS_DIR).parent / ".webui_cache"
+    from data_quality import missing_liquidity_inputs
     # 兼容 v1 / v2 文件名
     for name in ("bond_monitor_v2.json", "bond_monitor.json"):
         cache = cache_dir / name
         if cache.exists():
-            age = datetime.now().timestamp() - cache.stat().st_mtime
-            if age > 12 * 3600:
+            # Read the filesystem timestamp first. datetime.now() truncates to
+            # microseconds while NTFS writes at finer resolution.
+            import time
+            modified = cache.stat().st_mtime_ns
+            age_ns = time.time_ns() - modified
+            if age_ns < 0 or age_ns > 12 * 3600 * 1_000_000_000:
                 continue
             try:
                 d = json.loads(cache.read_text(encoding="utf-8"))
                 data = d.get("data") if "data" in d else d
                 mc = data.get("macro_context", {}) if isinstance(data, dict) else {}
-                return _liquidity_crisis_level(mc)
+                level, triggers = _liquidity_crisis_level(mc)
+                return level, triggers, missing_liquidity_inputs(mc)
             except Exception:
                 continue
-    return 0, []
+    return 0, [], missing_liquidity_inputs({})
+
+
+def _load_liquidity_state() -> tuple[int, list[str]]:
+    level, triggers, _ = _load_liquidity_details()
+    return level, triggers
 
 
 _CHAIN_BLOCKED_ADJUSTMENTS = {
@@ -468,6 +480,8 @@ def _load_current_positions() -> tuple[dict, float, float]:
             continue
         try:
             d = json.loads(line)
+            if d.get("dry_run") or d.get("order_id") == "DRY":
+                continue
             tk = d["ticker"].replace("US.", "")
             qty = d.get("qty", 0) or 0
             px = d.get("price", 0) or 0
@@ -538,12 +552,16 @@ def _load_signals() -> tuple[dict, dict]:
         tk = Path(p).stem.replace("_latest", "")
         try:
             age_sec = now - Path(p).stat().st_mtime
-            if age_sec > max_age_sec:
+            if age_sec < 0 or age_sec > max_age_sec:
                 skipped.append(f"{tk}({age_sec/3600:.0f}h)")
                 continue
             sig = json.loads(Path(p).read_text(encoding="utf-8"))
             dec = sig.get("decision", {})
             mkt = sig.get("market", {})
+            if not isinstance(dec.get("action"), str) or isinstance(dec.get("confidence"), bool):
+                continue
+            if dec.get("confidence") is None:
+                continue
             signals[tk] = {
                 "action": dec.get("action", "?"),
                 "conf": int(dec.get("confidence", 0) or 0),
@@ -562,8 +580,7 @@ def _load_signals() -> tuple[dict, dict]:
 
 # ── 目标权重计算 ─────────────────────────────────────────────────────────────
 def _conf_scaler(conf: int, min_conf: int) -> float:
-    """conf → 目标权重系数. min_conf 以下=0, 满仓 conf=5.
-    conf=2 → 0.4, conf=3 → 0.6, conf=4 → 0.8, conf=5 → 1.0
+    """原有缩放公式保持不变。达到 min_conf 后，2 → 0.6，3 → 0.8，4 以上 → 1.0。
     """
     if conf < min_conf:
         return 0.0
@@ -634,7 +651,8 @@ def _load_chain_blocked_at() -> str | None:
 def compute_target_weights(signals: dict, regime: str,
                            drawdown_pct: float = 0.0,
                            chain_blocked_at: str | None = None,
-                           liq_level: int | None = None) -> dict[str, float]:
+                           liq_level: int | None = None, *,
+                           snapshot=None, factors=None) -> dict[str, float]:
     """按 thesis + 信号 + regime + 传导链 + 流动性危机 算目标权重.
     返回 {ticker: target_weight_pct}. 未在 template 且无仓位的 ticker 不出现.
 
@@ -652,7 +670,7 @@ def compute_target_weights(signals: dict, regime: str,
     if drawdown_pct >= 30:
         return {}
 
-    if chain_blocked_at is None:
+    if chain_blocked_at is None and snapshot is None:
         chain_blocked_at = _load_chain_blocked_at()
     chain_adj = _CHAIN_BLOCKED_ADJUSTMENTS.get(chain_blocked_at or "", {})
 
@@ -660,20 +678,24 @@ def compute_target_weights(signals: dict, regime: str,
         liq_level, _ = _load_liquidity_state()
 
     # 机构级 JP repatriation 信号 (BIS CIP + JP MoF): 触发时减 US long duration
-    asia_repat_trigger, asia_repat_reason = _load_asia_repatriation_signal()
+    if snapshot is None:
+        asia_repat_trigger, asia_repat_reason = _load_asia_repatriation_signal()
 
-    # 股债 60d 相关性: 正相关 = 债券不再对冲股票 (2022 股债双杀 regime)
-    sb_corr, sb_regime = _load_stock_bond_corr()
+        # 股债 60d 相关性: 正相关 = 债券不再对冲股票 (2022 股债双杀 regime)
+        sb_corr, sb_regime = _load_stock_bond_corr()
 
-    # 第 8 层: 事件驱动 triggers (impact_matrix action_triggers 落地版)
-    # 有 cool-down 保护 (24h 同 trigger 只 fire 1 次)
-    import os as _os
-    event_exec = _os.environ.get("AUTO_REBALANCE_EVENT_EXEC", "0") == "1"
-    active_event_triggers = []
-    if event_exec:  # 默认关闭, 需显式启用
-        for trig in _load_event_triggers():
-            if _check_event_trigger_cooldown(trig["name"]):
-                active_event_triggers.append(trig)
+        # 第 8 层: 事件驱动 triggers (impact_matrix action_triggers 落地版)
+        # 有 cool-down 保护 (24h 同 trigger 只 fire 1 次)
+        import os as _os
+        event_exec = _os.environ.get("AUTO_REBALANCE_EVENT_EXEC", "0") == "1"
+        active_event_triggers = []
+        if event_exec:  # 默认关闭, 需显式启用
+            for trig in _load_event_triggers():
+                if _check_event_trigger_cooldown(trig["name"]):
+                    active_event_triggers.append(trig)
+
+    else:
+        asia_repat_trigger, sb_regime, active_event_triggers = snapshot
 
     targets: dict[str, float] = {}
     for tk, cfg in _TARGET_TEMPLATE.items():
@@ -682,7 +704,7 @@ def compute_target_weights(signals: dict, regime: str,
         scaler = _conf_scaler(conf, cfg["min_conf"])
         if scaler == 0:
             continue
-        if sig.get("action") in ("SELL", "REDUCE"):
+        if sig.get("action") in SELL_ACTIONS | REDUCE_ACTIONS:
             continue
         # 落刀过滤: 若 5d 或 10d 累计跌 > 15%, 目标砍半 (或直接 0 若 conf 弱)
         # 回测证据: NBIS conf=2 + cum_5d -17% 触发 target 3%, 结果 5d 又跌 21% 亏 $9K
@@ -732,6 +754,10 @@ def compute_target_weights(signals: dict, regime: str,
             if cls == "hedge": corr_scaler = 1.1
         target = cfg["max_pct"] * scaler * regime_scaler * chain_scaler * liq_scaler * asia_scaler * corr_scaler * event_scaler
         targets[tk] = round(target, 2)
+        if factors is not None:
+            factors[tk] = dict(base=cfg["max_pct"] * scaler, regime=regime_scaler,
+                               chain=chain_scaler, liquidity=liq_scaler, asia=asia_scaler,
+                               correlation=corr_scaler, events=event_scaler)
     return targets
 
 
@@ -747,7 +773,7 @@ def plan_rebalance(positions: dict, cash: float, nav: float,
     orders = []
 
     # 1) 先算所有 ticker 的 current_pct 和 target_pct
-    universe = set(positions.keys()) | set(targets.keys())
+    universe = sorted(set(positions) | set(targets))
     diffs = []
     for tk in universe:
         pos = positions.get(tk, {"qty": 0, "last_px": 0})
@@ -768,10 +794,9 @@ def plan_rebalance(positions: dict, cash: float, nav: float,
             "qty_current": pos["qty"],
         })
 
-    # 2) 卖优先: diff < -3% → SELL. 用释放的现金池给后续 BUY.
+    # 先计划卖单。成交前不预支回款。
     # F09 fix: min order 按 NAV 换算, 不再全局硬 5000
     min_order = _min_order_usd(nav)
-    projected_cash = cash
     for d in sorted(diffs, key=lambda x: x["diff_pct"]):
         if d["diff_pct"] > -_MIN_ORDER_DIFF_PCT:
             break
@@ -785,7 +810,6 @@ def plan_rebalance(positions: dict, cash: float, nav: float,
         if sell_qty <= 0:
             continue
         proceeds = sell_qty * d["price"]
-        projected_cash += proceeds
         orders.append({
             "ticker": d["ticker"],
             "side": "SELL",
@@ -797,7 +821,7 @@ def plan_rebalance(positions: dict, cash: float, nav: float,
 
     # 3) 买后置: 用现金池 (保留 cash floor) 从大到小满足 buy diff
     cash_floor = nav * _CASH_FLOOR_PCT / 100
-    available = projected_cash - cash_floor
+    available = cash - cash_floor
     for d in sorted(diffs, key=lambda x: -x["diff_pct"]):
         if d["diff_pct"] < _MIN_ORDER_DIFF_PCT:
             break
@@ -823,11 +847,41 @@ def plan_rebalance(positions: dict, cash: float, nav: float,
 
 
 # ── 主入口 ──────────────────────────────────────────────────────────────────
+def _guard_increases(orders, held, nav, missing):
+    """Never assume a planned sale fills first. Use existing template budgets only."""
+    running = dict(held)
+    allowed, blocked = [], {}
+    for order in orders:
+        if order["side"] == "SELL":
+            allowed.append(order)
+            continue
+        tk = order["ticker"]
+        cfg = _TARGET_TEMPLATE[tk]
+        group = [t for t, c in _TARGET_TEMPLATE.items() if c["class"] == cfg["class"]]
+        change = order["qty"] * order["price"] / nav * 100
+        reason = None
+        if missing:
+            reason = "liquidity_incomplete"
+        elif running.get(tk, 0) + change > cfg["max_pct"] + 1e-9:
+            reason = "name_limit"
+        elif sum(running.get(t, 0) for t in group) + change > sum(
+                _TARGET_TEMPLATE[t]["max_pct"] for t in group) + 1e-9:
+            reason = "class_limit"
+        elif sum(running.values()) + change > 100 - _CASH_FLOOR_PCT + 1e-9:
+            reason = "cash_floor"
+        if reason:
+            blocked[tk] = reason
+        else:
+            running[tk] = running.get(tk, 0) + change
+            allowed.append(order)
+    return allowed, blocked
+
+
 def check_and_execute_rebalance(window: str | None = None,
                                   dry_run: bool | None = None) -> dict:
     """orchestrator 每 cycle 末尾调用. 只在 pre-close 真跑."""
     if dry_run is None:
-        dry_run = os.environ.get("AUTO_REBALANCE_ENABLED", "1") == "0"
+        dry_run = True
 
     if window != "pre-close" and not dry_run:
         return {"status": "skipped_wrong_window", "window": window}
@@ -841,20 +895,50 @@ def check_and_execute_rebalance(window: str | None = None,
     # P0 safeguard (2026-09-05): 若 fresh signals 数不足, **绝不 rebalance**.
     # 否则 target_pct 全 0 → 现有仓位 diff_pct=-current_pct → 生 SELL orders
     # 全量清仓 (48h+ 数据管道 outage 场景). See audit report P0-1.
-    if len(signals) < _MIN_SIGNALS_FOR_REBALANCE:
+    known = BUY_ACTIONS | SELL_ACTIONS | REDUCE_ACTIONS | NON_EXECUTING_BULLISH_ACTIONS | {"HOLD", "CAUTION"}
+    covered = {tk for tk, sig in signals.items() if tk in _TARGET_TEMPLATE
+               and sig.get("action") in known and type(sig.get("conf")) is int
+               and 0 <= sig["conf"] <= 10}
+    if len(covered) < _MIN_SIGNALS_FOR_REBALANCE:
         n_stale_positions = sum(1 for tk in positions if positions[tk].get("qty", 0) > 0)
         logger.warning(
-            f"[auto_rebalance] SKIP: only {len(signals)} fresh signals "
+            f"[auto_rebalance] SKIP: only {len(covered)} fresh target signals "
             f"(< {_MIN_SIGNALS_FOR_REBALANCE} required). "
             f"{n_stale_positions} positions held. "
             f"Prevents phantom liquidation from data outage."
         )
         return {"status": "skipped_insufficient_signals",
-                "n_signals": len(signals),
+                "n_signals": len(covered),
                 "min_required": _MIN_SIGNALS_FOR_REBALANCE,
                 "n_positions": n_stale_positions,
                 "window": window,
                 "dry_run": dry_run}
+
+    if not dry_run:
+        # Trade-log entries are submissions, not proof of fills. Never route a
+        # rebalance from an unreconciled book or one with working orders.
+        import paper_trader as trader
+        truth = trader._broker_position_truth()
+        working = trader._open_order_tickers()
+        view = trader._account_cash_view()
+        if truth is None or working is None or view is None:
+            return {"status": "skipped_broker_unavailable"}
+        if working:
+            return {"status": "skipped_working_orders"}
+        expected = {"US." + tk: pos["qty"] for tk, pos in positions.items()}
+        if set(expected) != set(truth) or any(
+                not math.isclose(qty, truth[code]["qty"], rel_tol=0, abs_tol=1e-9)
+                for code, qty in expected.items()):
+            logger.warning("[rebalance] positions disagree, reconcile with broker before retry")
+            return {"status": "skipped_position_mismatch"}
+        if (not all(math.isfinite(view[k]) for k in ("nav", "cash", "pending_buy"))
+                or view["nav"] <= 0 or view["pending_buy"] != 0
+                or any(not math.isfinite(row["nominal_price"]) or row["nominal_price"] <= 0
+                       for row in truth.values())):
+            return {"status": "skipped_invalid_broker_data"}
+        cash, nav = view["cash"], view["nav"]
+        positions = {tk: dict(pos, last_px=truth["US." + tk]["nominal_price"])
+                     for tk, pos in positions.items()}
 
     # regime & drawdown
     regime = "neutral"
@@ -880,7 +964,7 @@ def check_and_execute_rebalance(window: str | None = None,
             pass
     drawdown_pct = (peak - nav) / peak * 100 if peak > 0 else 0
 
-    liq_level, liq_triggers = _load_liquidity_state()
+    liq_level, liq_triggers, missing_inputs = _load_liquidity_details()
     chain_blocked = _load_chain_blocked_at()
     asia_repat_trigger, asia_repat_reason = _load_asia_repatriation_signal()
     sb_corr, sb_regime = _load_stock_bond_corr()
@@ -888,18 +972,52 @@ def check_and_execute_rebalance(window: str | None = None,
     import os as _os
     _event_exec = _os.environ.get("AUTO_REBALANCE_EVENT_EXEC", "0") == "1"
     event_triggers_fired = []
+    active_events = []
     if _event_exec:
         for trig in _load_event_triggers():
             if _check_event_trigger_cooldown(trig["name"]):
+                active_events.append(trig)
                 event_triggers_fired.append({
                     "name": trig["name"],
                     "reason": trig["action"].get("reason"),
                     "triggered_value": trig.get("triggered_value"),
                 })
+    # A missing template signal is not an exit. Keep the explicit drawdown override.
+    missing = sorted((set(positions) & set(_TARGET_TEMPLATE)) - covered)
+    reduce_only = bool(missing and drawdown_pct < 30)
+    if reduce_only:
+        logger.warning("[rebalance] missing held signals, only explicit reductions allowed")
+    signals = {tk: s for tk, s in signals.items() if tk in covered}
+    factors = {}
     targets = compute_target_weights(signals, regime, drawdown_pct,
                                        chain_blocked_at=chain_blocked,
-                                       liq_level=liq_level)
-    orders = plan_rebalance(positions, cash, nav, targets, prices=prices)
+                                       liq_level=liq_level, factors=factors,
+                                       snapshot=(asia_repat_trigger, sb_regime, active_events))
+    # HOLD/WATCH may retain or reduce an existing position, never finance a new buy.
+    # Apply eligibility before allocating scarce cash.
+    eligible = {tk: weight for tk, weight in targets.items()
+                if signals[tk]["action"] in BUY_ACTIONS or tk in positions}
+    for tk in eligible:
+        if signals[tk]["action"] not in BUY_ACTIONS:
+            pos = positions[tk]
+            eligible[tk] = min(eligible[tk], pos["qty"] * pos["last_px"] / nav * 100)
+    prices = {tk: p for tk, p in prices.items() if math.isfinite(p) and p > 0}
+    # Never sell unmanaged holdings to fund this template. Preserve explicit
+    # emergency liquidation on drawdown. Hard ceilings only restrict increases.
+    managed = {t: p for t, p in positions.items() if t in _TARGET_TEMPLATE or drawdown_pct >= 30}
+    held = {t: p["qty"] * p["last_px"] / nav * 100 for t, p in positions.items()}
+    bounded = {t: min(w, max(held.get(t, 0), _TARGET_TEMPLATE[t]["max_pct"]))
+               for t, w in eligible.items()}
+    if reduce_only:
+        managed = {t:p for t,p in managed.items()
+                   if signals.get(t, {}).get("action") in SELL_ACTIONS | REDUCE_ACTIONS}
+        bounded = {}
+    orders = plan_rebalance(managed, cash, nav, bounded, prices=prices)
+    orders, denied = _guard_increases(orders, held, nav, missing_inputs)
+    if reduce_only and not orders:
+        return {"status":"skipped_missing_held_signals", "missing":missing,
+                "window":window, "dry_run":dry_run}
+
 
     result = {
         "ts": datetime.now().isoformat(timespec="seconds"),
@@ -912,16 +1030,36 @@ def check_and_execute_rebalance(window: str | None = None,
         "chain_blocked_at": chain_blocked,
         "liq_crisis_level": liq_level,
         "liq_triggers": liq_triggers,
+        "missing_inputs": missing_inputs,
         "asia_repat_trigger": asia_repat_trigger,
         "asia_repat_reason": asia_repat_reason,
         "spy_ief_60d_corr": sb_corr,
         "stock_bond_regime": sb_regime,
         "event_triggers_fired": event_triggers_fired,
         "auto_rebalance_event_exec": _event_exec,
-        "targets": targets,
+        "targets": bounded,
+        "eligible_before_limits": eligible,
+        "blocked_increases": denied,
+        "reduce_only": reduce_only,
+        "missing_held": missing,
+        "model_targets": targets,
         "orders": orders,
         "n_orders": len(orders),
     }
+
+    try:
+        from qwp_research import allocation_audit, concentration
+        audit = allocation_audit(_TARGET_TEMPLATE, _MIN_ORDER_DIFF_PCT, _CASH_FLOOR_PCT,
+                                 targets, eligible, factors)
+        audit["pre_order"] = concentration(
+            {tk: p["qty"] * p["last_px"] / nav * 100 for tk, p in positions.items()},
+            {tk: cfg["class"] for tk, cfg in _TARGET_TEMPLATE.items()})
+        audit["position_source"] = "log_estimate" if dry_run else "broker_checked"
+        json.dumps(audit, allow_nan=False)
+        result["allocation_audit"] = audit
+    except Exception as exc:
+        logger.warning(f"[rebalance] allocation audit unavailable: {type(exc).__name__}")
+        result["allocation_audit"] = {"status": "unavailable", "error": type(exc).__name__}
 
     # 落盘 (即使 dry_run 也记录, 用来审计和回溯)
     try:
@@ -950,20 +1088,23 @@ def check_and_execute_rebalance(window: str | None = None,
             ticker=o["ticker"], side=o["side"], qty=o["qty"],
             price=o["price"], reason=o["reason"],
         )
-        if oid:
+        if oid and oid != "DRY":
             submitted.append({**o, "order_id": oid})
         else:
             logger.warning(f"[rebalance] failed to submit {o['side']} {o['qty']} {o['ticker']}")
 
-    return {**result, "status": "executed", "submitted": len(submitted),
+    status = ("no_orders" if not orders else "submitted" if len(submitted) == len(orders)
+              else "partial_submission" if submitted else "not_submitted")
+    return {**result, "status": status, "submitted": len(submitted),
             "submitted_orders": submitted}
 
 
 # ── CLI ─────────────────────────────────────────────────────────────────────
 def _cli_main():
-    dry = "--dry-run" in sys.argv or "-n" in sys.argv
-    r = check_and_execute_rebalance(window="pre-close",
-                                     dry_run=dry or True)  # CLI 默认 dry-run
+    r = check_and_execute_rebalance(window="pre-close", dry_run=True)
+    if "targets" not in r:
+        print(f"Rebalance skipped: {r.get('status')}")
+        return
     print("=" * 80)
     print(f"NAV ${r['nav']:,.0f} - Cash ${r['cash']:,.0f} "
           f"({r['cash']/r['nav']*100:.1f}%) - Drawdown {r['drawdown_pct']:.1f}% - "

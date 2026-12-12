@@ -707,8 +707,69 @@ def _unknown_board_to_conservative(board_regime, market: dict):
     return CONSERVATIVE_FALLBACK_REGIME
 
 
+# EVO-20261106-1: 把"本次决策的 board_regime 从哪里来、是否经过 unknown→保守映射"
+# 冻结到每条决策结果里, 供离线研究按 regime_source 分组.
+# 只做记录, 不改 _unknown_board_to_conservative 的行为.
+REGIME_SOURCE_BOARD_LIVE        = "board_regime"             # 来自上游系统级 regime
+REGIME_SOURCE_UNKNOWN_FALLBACK  = "unknown_to_conservative"  # 原始 unknown → risk_off
+REGIME_SOURCE_PER_TICKER        = "per_ticker_fallback"      # board=None, 走单票 get_regime
+
+
+def _resolve_regime_source(raw_board, effective_board) -> str:
+    if isinstance(raw_board, str) and raw_board.strip().lower() in ("", "unknown"):
+        return REGIME_SOURCE_UNKNOWN_FALLBACK
+    if effective_board is None:
+        return REGIME_SOURCE_PER_TICKER
+    return REGIME_SOURCE_BOARD_LIVE
+
+
+def _build_regime_source_meta(raw_board, effective_board, *, context=None, snapshot=None) -> dict:
+    """构造附加到决策结果上的只读 regime 诊断字段.
+
+    - ``board_regime_raw``: 进 ``_unknown_board_to_conservative`` 之前的值 (可能是
+      "unknown"/""/None), 用来区分"真 risk_off"和"保守映射的 risk_off".
+    - ``board_regime_effective``: 保守映射后的最终值 (与 ``regime`` 单票 override 之前一致).
+    - ``board_regime_source``: 上面三类枚举之一.
+    - ``regime_unknown_reason``: 仅在 unknown_fallback 时填充, 读 regime_today 现场分类.
+    - regime_recorded_at 来自同一状态文件的生成时刻。无来源则留空。
+    """
+    from datetime import datetime as _dt, timezone as _tz
+    source = _resolve_regime_source(raw_board, effective_board)
+    unknown_reason = None
+    recorded = None
+    if isinstance(snapshot, dict) and snapshot.get("regime") == raw_board:
+        try:
+            stamp = _dt.fromisoformat(snapshot["ts"].replace("Z", "+00:00"))
+            limit = context.as_of if context is not None else _dt.now(_tz.utc)
+            if stamp.utcoffset() is not None and stamp <= limit:
+                recorded = stamp.astimezone(_tz.utc).isoformat()
+                if source == REGIME_SOURCE_UNKNOWN_FALLBACK:
+                    unknown_reason = snapshot.get("unknown_reason")
+        except (TypeError, KeyError, ValueError, AttributeError, OverflowError):
+            pass
+    elif source == REGIME_SOURCE_UNKNOWN_FALLBACK and context is None:
+        try:
+            from regime_today import get_unknown_reason_now
+            unknown_reason = get_unknown_reason_now()
+        except Exception:
+            unknown_reason = None
+    return {
+        "board_regime_raw":        raw_board,
+        "board_regime_effective":  effective_board,
+        "board_regime_source":     source,
+        "regime_unknown_reason":   unknown_reason,
+        "regime_recorded_at":      recorded,
+    }
+
+
 _UNCERTAIN_KEEP_KEYS = ("regime", "engine", "confluence", "regime_detail", "model_versions",
-                        "price_snapshot", "ticker")
+                        "price_snapshot", "ticker",
+                        # EVO-20261106-1: 只读研究字段; 降级为 HOLD 时也要带走, 否则
+                        # "被降级为 HOLD 的 unknown_fallback 决策" 会在日志里丢失
+                        # regime 来源信息, 研究无法还原影响面.
+                        "board_regime_raw", "board_regime_effective",
+                        "board_regime_source", "regime_unknown_reason",
+                        "regime_recorded_at")
 
 
 def _apply_uncertain_guard(result: dict, ev: int) -> dict:
@@ -1633,6 +1694,62 @@ def _apply_thesis_filter(result: dict, ticker: str, context=None) -> dict:
 
 # ── 公开API ───────────────────────────────────────────────────────────────────
 
+def _frozen_thesis(ticker, context):
+    """Only record the supplied context. Never load a current thesis for an old decision."""
+    from datetime import datetime, timezone
+    from collections.abc import Mapping
+    try:
+        snap = getattr(context, "thesis_snapshot", None)
+        if not ticker or not snap or not snap.get("version"):
+            return None
+        at = context.as_of
+        effective = datetime.fromisoformat(snap["effective_from"].replace("Z", "+00:00"))
+        if at.utcoffset() is None or effective.utcoffset() is None or effective > at:
+            return None
+        hard, soft, favored = (snap[k] for k in
+                               ("blacklist_tickers", "soft_blacklist", "whitelist_tickers"))
+        if not (isinstance(hard, (tuple, list)) and isinstance(favored, (tuple, list))
+                and isinstance(soft, Mapping)):
+            return None
+        def member(values):
+            return norm(ticker) in {norm(t) for t in values}
+        def norm(t):
+            return t.strip().upper().removeprefix("US.")
+        excluded, cautious, favored = member(hard), member(soft), member(favored)
+        if favored and (excluded or cautious):
+            return None
+        stance = ("avoid" if excluded else "cautious" if cautious
+                  else "favor" if favored else "neutral")
+        return {"ticker": ticker, "version": str(snap["version"]), "stance": stance,
+                "as_of": at.astimezone(timezone.utc).isoformat(),
+                "effective_from": effective.astimezone(timezone.utc).isoformat()}
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        return None
+
+
+def _attach_freshness_shadow(result: dict, market: dict, context=None) -> dict:
+    try:
+        return _shadow_data(result, market, context)
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning("shadow unavailable: %s", type(exc).__name__)
+        return result
+
+
+def _shadow_data(result: dict, market: dict, context=None) -> dict:
+    """仅附加调用方提供的时效影子记录，不改变动作或止损参数。"""
+    from data_quality import assess_field_freshness_shadow
+    return {
+        **result,
+        "thesis_at_decision": _frozen_thesis(market.get("ticker"), context),
+        "freshness_shadow": assess_field_freshness_shadow(
+            market.get("ticker", ""),
+            market.get("field_age_seconds"),
+            market.get("field_max_age_seconds"),
+        ),
+    }
+
+
 def get_decision(market: dict, events: dict, macro: dict | None = None,
                  confluence: dict | None = None,
                  board_regime: str | None = None,
@@ -1684,6 +1801,7 @@ def _get_decision_impl(market: dict, events: dict, macro: dict | None,
     macro = macro or {}
     # R04 (2026-09-20 followup): context.board_regime 优先, 避免 live regime cache 泄漏.
     # 优先级: 显式 board_regime > context.board_regime > (backtest → unavailable / live)
+    regime_snapshot = market.get("_board_snapshot") if context is None else None
     if board_regime is None:
         if context is not None and context.board_regime is not None:
             board_regime = context.board_regime
@@ -1694,8 +1812,9 @@ def _get_decision_impl(market: dict, events: dict, macro: dict | None,
             board_regime = None
         else:
             try:
-                from regime_today import get_today_regime
-                board_regime = get_today_regime()
+                from regime_today import read_regime_evidence
+                if context is None:
+                    board_regime, regime_snapshot = read_regime_evidence()
             except Exception as _e:
                 board_regime = None
                 try:
@@ -1703,6 +1822,7 @@ def _get_decision_impl(market: dict, events: dict, macro: dict | None,
                     _lg.error(f"[decision_agent] regime_today.get_today_regime 失败 for {market.get('ticker')}: {_e}")
                 except Exception:
                     pass
+    raw_board_regime = board_regime                    # EVO-20261106-1: 冻结 unknown→fallback 前的原值
     board_regime = _unknown_board_to_conservative(board_regime, market)
     if board_regime:
         pct_eff_t = _scaled_pct(market.get("pct_chg", 0) or 0, market.get("ticker"))
@@ -1716,6 +1836,7 @@ def _get_decision_impl(market: dict, events: dict, macro: dict | None,
         except Exception:
             pass
         regime = get_regime(macro, market)
+    regime_meta = _build_regime_source_meta(raw_board_regime, board_regime, context=context, snapshot=regime_snapshot)
     # 若调用方没传 confluence，本地算一次（避免显示错位）
     if confluence is None:
         try:
@@ -1736,6 +1857,7 @@ def _get_decision_impl(market: dict, events: dict, macro: dict | None,
     else:
         result["engine"] = "llm"
     result["regime"] = regime
+    result.update(regime_meta)
     # 把 confluence 塞进 result, 让下游 (UI / Claude gate / notifier) 能看到校准依据
     # 之前只有 orchestrator._etf_cycle 会手动 attach, 单独 emit (strategy_runner) 缺这一步
     if confluence:
@@ -1758,8 +1880,19 @@ def _get_decision_impl(market: dict, events: dict, macro: dict | None,
     )
     # thesis 硬过滤: 最后一步防 blacklist ticker 漏 BUY 信号
     # WP04: 传 context (若有) 让 backtest 走 snapshot thesis, live 走 live
+    evidence_context = context
+    if context is None:
+        try:
+            from types import SimpleNamespace
+            from datetime import datetime as _now_dt, timezone as _now_tz
+            import thesis_config
+            from copy import deepcopy
+            evidence_context = SimpleNamespace(thesis_snapshot=deepcopy(thesis_config._load()),
+                                               as_of=_now_dt.now(_now_tz.utc))
+        except Exception:
+            evidence_context = None
     result = _apply_thesis_filter(result, market.get("ticker", ""), context=context)
-    return _attach_model_versions(result, context)
+    return _attach_freshness_shadow(_attach_model_versions(result, context), market, evidence_context)
 
 
 def get_gold_decision(market: dict, events: dict, macro: dict | None = None,
@@ -1783,13 +1916,15 @@ def _get_gold_decision_impl(market: dict, events: dict, macro: dict | None,
     macro = macro or {}
     # R04 (2026-09-20 followup): context.board_regime 优先, 避免 live regime cache 泄漏.
     # 优先级: 显式 board_regime > context.board_regime > live get_today_regime().
+    regime_snapshot = market.get("_board_snapshot") if context is None else None
     if board_regime is None:
         if context is not None and context.board_regime is not None:
             board_regime = context.board_regime
         else:
             try:
-                from regime_today import get_today_regime
-                board_regime = get_today_regime()
+                from regime_today import read_regime_evidence
+                if context is None:
+                    board_regime, regime_snapshot = read_regime_evidence()
             except Exception as _e:
                 board_regime = None
                 try:
@@ -1797,6 +1932,7 @@ def _get_gold_decision_impl(market: dict, events: dict, macro: dict | None,
                     _lg.error(f"[decision_agent] regime_today.get_today_regime 失败 for {market.get('ticker')}: {_e}")
                 except Exception:
                     pass
+    raw_board_regime = board_regime                    # EVO-20261106-1: 冻结 unknown→fallback 前的原值
     board_regime = _unknown_board_to_conservative(board_regime, market)
     if board_regime:
         pct_eff_t = _scaled_pct(market.get("pct_chg", 0) or 0, market.get("ticker"))
@@ -1810,6 +1946,7 @@ def _get_gold_decision_impl(market: dict, events: dict, macro: dict | None,
         except Exception:
             pass
         regime = get_regime(macro, market)
+    regime_meta = _build_regime_source_meta(raw_board_regime, board_regime, context=context, snapshot=regime_snapshot)
     # 先算 confluence (asset_class=commodity → rsi_overbought 等权重=0)
     try:
         from confluence import get_confluence
@@ -1832,6 +1969,7 @@ def _get_gold_decision_impl(market: dict, events: dict, macro: dict | None,
     if confluence:
         result["confluence"] = confluence
     result["regime"] = regime
+    result.update(regime_meta)
     # MARKET_UNCERTAIN 同样适用于黄金 BUY 信号；Trump 信号也注入 ev
     trump_sig = events.get("trump_signal")
     ev = min(
@@ -1846,8 +1984,19 @@ def _get_gold_decision_impl(market: dict, events: dict, macro: dict | None,
         result, market.get("ticker", ""), market, events
     )
     # WP04: 传 context 让 gold 决策也能走 snapshot thesis (backtest 用)
+    evidence_context = context
+    if context is None:
+        try:
+            from types import SimpleNamespace
+            from datetime import datetime as _now_dt, timezone as _now_tz
+            import thesis_config
+            from copy import deepcopy
+            evidence_context = SimpleNamespace(thesis_snapshot=deepcopy(thesis_config._load()),
+                                               as_of=_now_dt.now(_now_tz.utc))
+        except Exception:
+            evidence_context = None
     result = _apply_thesis_filter(result, market.get("ticker", ""), context=context)
-    return _attach_model_versions(result, context)
+    return _attach_freshness_shadow(_attach_model_versions(result, context), market, evidence_context)
 
 
 # EVO-20261013-2 (2026-10-13): 决策/日志/成交三端价差快照辅助.

@@ -705,17 +705,17 @@ def _etf_cycle(events_signal: dict, macro: dict, window: str | None = None,
     from market_watch import get_intraday_context, get_shortterm_context
     from confluence import get_confluence
     try:
-        from regime_today import get_today_regime
-        board_regime = get_today_regime()
+        from regime_today import read_regime_evidence
+        board_regime, regime_snapshot = read_regime_evidence()
     except Exception:
-        board_regime = None
+        board_regime, regime_snapshot = None, None
     iter_tickers = tickers if tickers is not None else TICKERS
     for ticker in iter_tickers:
         try:
             mkt      = get_market_signal(ticker)
             _record_point_in_time_market(ticker, mkt)
             confl    = get_confluence(mkt)
-            decision = get_decision(mkt, events_signal, macro,
+            decision = get_decision(dict(mkt, _board_snapshot=regime_snapshot), events_signal, macro,
                                     confluence=confl, board_regime=board_regime)
             decision["session"] = _session()
             decision["confluence"] = confl
@@ -790,10 +790,10 @@ def _gold_cycle(macro: dict, window: str | None = None) -> None:
     from confluence import get_confluence
     from market_watch import get_shortterm_context
     try:
-        from regime_today import get_today_regime
-        board_regime = get_today_regime()
+        from regime_today import read_regime_evidence
+        board_regime, regime_snapshot = read_regime_evidence()
     except Exception:
-        board_regime = None
+        board_regime, regime_snapshot = None, None
     try:
         events   = get_gold_events_signal()
         try:
@@ -803,7 +803,7 @@ def _gold_cycle(macro: dict, window: str | None = None) -> None:
             pass
         mkt      = get_futures_signal(GOLD_TICKER)
         _record_point_in_time_market(GOLD_TICKER, mkt)
-        decision = get_gold_decision(mkt, events, macro, board_regime=board_regime)
+        decision = get_gold_decision(dict(mkt, _board_snapshot=regime_snapshot), events, macro, board_regime=board_regime)
         decision["session"] = _session()
         decision["confluence"] = get_confluence(mkt)
 
@@ -920,6 +920,11 @@ def _ensure_current_regime() -> None:
     except Exception as exc:
         logger.error(t(f"[regime] 兜底刷新失败: {exc}; 本轮使用 neutral",
                        f"[regime] フォールバック更新失敗: {exc}; 今回は neutral"))
+
+
+def _preclose_plan():
+    from auto_rebalance import check_and_execute_rebalance
+    return check_and_execute_rebalance(window="pre-close", dry_run=True)
 
 
 def run_cycle(window: str | None = None) -> None:
@@ -1095,14 +1100,14 @@ def run_cycle(window: str | None = None) -> None:
         logger.warning(f"[thesis_history] append skipped: {_exc}")
 
     # pre-close 窗口跑一次自动 rebalance (集中度 / thesis 权重校准)
-    # AUTO_REBALANCE_EXECUTE=1 才真下单, 否则只 log dry-run 到 signals/rebalance_plan.jsonl
+    # No inherited environment variable can enable scheduled orders before
+    # broker-simulator acceptance. Keep ordinary orders and exits independent.
     if window == "pre-close":
         try:
-            from auto_rebalance import check_and_execute_rebalance
-            _execute = os.environ.get("AUTO_REBALANCE_EXECUTE", "0") == "1"
-            reb = check_and_execute_rebalance(window="pre-close", dry_run=not _execute)
+            reb = _preclose_plan()
             n = reb.get("n_orders", 0)
-            logger.info(f"[rebalance] {n} orders {'submitted' if _execute else 'planned (dry-run)'}")
+            logger.info(f"[rebalance] {reb.get('status', 'dry_run')} planned={n} "
+                        f"submitted={reb.get('submitted', 0)}")
         except Exception as _exc:
             logger.warning(f"[rebalance] skipped: {_exc}")
 

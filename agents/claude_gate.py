@@ -671,6 +671,22 @@ def _fail_decision(
     return out
 
 
+def _research_record(event):
+    """Create-only files. An unmatched candidate is visible even after a crash."""
+    try:
+        import hashlib
+        import json
+        directory = Path(SIGNALS_DIR) / "gate_evidence"
+        directory.mkdir(parents=True, exist_ok=True)
+        raw = json.dumps(event, ensure_ascii=False, sort_keys=True, allow_nan=False)
+        row = {"event": event, "sha256": hashlib.sha256(raw.encode()).hexdigest()}
+        with (directory / (event["id"] + "." + event["phase"] + ".json")).open(
+                "x", encoding="utf8") as f:
+            json.dump(row, f, ensure_ascii=False, allow_nan=False)
+    except Exception as exc:
+        logger.warning(f"[gate] evidence incomplete: {type(exc).__name__}")
+
+
 def apply_claude_gate(
     ticker: str,
     market: dict | None,
@@ -704,6 +720,26 @@ def apply_claude_gate(
     if conf < confidence_min(window, _current_conf_scale()):
         return decision
 
+    import uuid
+    from datetime import timezone
+    key = uuid.uuid4().hex
+    quote = market or {}
+    _research_record(dict(
+        id=key, phase="candidate", ticker=ticker, window=window,
+        at=datetime.now(timezone.utc).isoformat(), price=quote.get("price"),
+        available_at=quote.get("available_at") or quote.get("observed_at"),
+        quote_ts=quote.get("ts"), action=decision.get("action"), confidence=conf,
+        versions=decision.get("model_versions"), schema=1))
+    result = _review_candidate(ticker, market, events, decision, macro, window, conf)
+    gate = result.get("claude_gate") or {}
+    _research_record(dict(
+        id=key, phase="outcome", at=datetime.now(timezone.utc).isoformat(),
+        verdict=gate.get("verdict"), provider=gate.get("provider"), status=gate.get("status"),
+        available=result.get("ai_gate_available"), final_action=result.get("action")))
+    return result
+
+
+def _review_candidate(ticker, market, events, decision, macro, window, conf):
     # Bull regime bypass: 只在 bull_trending/bull_extended + conf ≥ 4 时自动 APPROVE.
     # 回测证据 (69 天 336 事件):
     #   bull_trending conf ≥ 3: n=24 avg -2.59%   win 41.7%  ← 阈值太松, 无效

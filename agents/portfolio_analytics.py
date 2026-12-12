@@ -374,6 +374,145 @@ def benchmark_attribution(
     }
 
 
+def common_exposure_day(
+    date: str, positions: list[dict], returns_by_date: dict[str, dict[str, float]],
+) -> dict:
+    """按日线收益分解期初持仓；仅供离线研究，不接入交易决策。
+
+    returns_by_date 的每个键是 ISO 交易日期，值是标的到实际产品日收益的映射。
+    positions 的每项包含 ticker 和期初净值权重 weight。调用方必须提供完整
+    交易日历，包括缺失行情的日期；缺失值不能通过删去日期来替代。
+    当日收盘收益仅用于事后分解，系数严格使用此前 120 个交易日。
+    """
+    from datetime import date as date_type
+
+    def number(value):
+        if isinstance(value, bool):
+            return None
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return None
+        return value if math.isfinite(value) else None
+
+    def fit(xs, ys):
+        n = len(ys)
+        if n < 100:
+            return None
+        means = [sum(row[j] for row in xs) / n for j in range(len(xs[0]))]
+        ym = sum(ys) / n
+        if len(means) == 1:
+            variance = sum((row[0] - means[0]) ** 2 for row in xs)
+            if variance <= 1e-20:
+                return None
+            beta = sum((row[0] - means[0]) * (y - ym)
+                       for row, y in zip(xs, ys)) / variance
+            return [ym - beta * means[0], beta]
+        a = sum((row[0] - means[0]) ** 2 for row in xs)
+        b = sum((row[0] - means[0]) * (row[1] - means[1]) for row in xs)
+        c = sum((row[1] - means[1]) ** 2 for row in xs)
+        u = sum((row[0] - means[0]) * (y - ym) for row, y in zip(xs, ys))
+        v = sum((row[1] - means[1]) * (y - ym) for row, y in zip(xs, ys))
+        determinant = a * c - b * b
+        if a <= 0 or c <= 0 or determinant <= 1e-12 * a * c:
+            return None
+        market = (u * c - v * b) / determinant
+        sector = (v * a - u * b) / determinant
+        return [ym - market * means[0] - sector * means[1], market, sector]
+
+    result = {
+        "date": date, "status": "不可估计", "positions": [],
+        "market_contribution": None, "sector_contribution": None,
+        "residual_contribution": None, "portfolio_return": None,
+        "common_factor_loss": None, "missing_evidence": [],
+        "research_only": True, "trading_authorized": False,
+    }
+    missing = result["missing_evidence"]
+    if not isinstance(returns_by_date, dict) or not isinstance(positions, list):
+        missing.append("交易日历、收益或期初持仓格式无效")
+        return result
+    try:
+        days = sorted(returns_by_date)
+        for day in days:
+            if date_type.fromisoformat(day).isoformat() != day:
+                raise ValueError
+        if date_type.fromisoformat(date).isoformat() != date or date not in returns_by_date:
+            raise ValueError
+        if any(not isinstance(returns_by_date[day], dict) for day in days):
+            raise ValueError
+    except (TypeError, ValueError):
+        missing.append("交易日历或事件日期无效")
+        return result
+    prior = [day for day in days if day < date][-120:]
+    if len(prior) != 120:
+        missing.append("事件前不足120个交易日")
+        return result
+    factor_x, factor_y = [], []
+    for day in prior:
+        row = returns_by_date[day]
+        spy, soxx = number(row.get("SPY")), number(row.get("SOXX"))
+        if spy is not None and soxx is not None:
+            factor_x.append([spy])
+            factor_y.append(soxx)
+    factor = fit(factor_x, factor_y)
+    current = returns_by_date[date]
+    spy, soxx = number(current.get("SPY")), number(current.get("SOXX"))
+    if factor is None or spy is None or soxx is None:
+        missing.append("SPY/SOXX因子有效观测不足、退化或当日收益缺失")
+        return result
+    sector_today = soxx - factor[0] - factor[1] * spy
+    seen = set()
+    if not positions:
+        missing.append("缺少期初持仓")
+    for position in positions:
+        if not isinstance(position, dict):
+            missing.append("期初持仓格式无效")
+            continue
+        ticker = str(position.get("ticker") or "").strip().upper().removeprefix("US.")
+        weight = number(position.get("weight"))
+        if not ticker or ticker in seen or weight is None or weight < 0:
+            missing.append("期初持仓标的重复或权重无效")
+            continue
+        seen.add(ticker)
+        xs, ys = [], []
+        for day in prior:
+            row = returns_by_date[day]
+            m, s, asset = (number(row.get(key)) for key in ("SPY", "SOXX", ticker))
+            if m is not None and s is not None and asset is not None:
+                xs.append([m, s - factor[0] - factor[1] * m])
+                ys.append(asset)
+        coefficients = fit(xs, ys)
+        actual = number(current.get(ticker))
+        item = {"ticker": ticker, "weight": weight, "observations": len(ys),
+                "status": "不可估计"}
+        result["positions"].append(item)
+        if coefficients is None or actual is None:
+            missing.append(f"{ticker}:收益观测不足、因子退化或当日收益缺失")
+            continue
+        market = weight * coefficients[1] * spy
+        sector = weight * coefficients[2] * sector_today
+        total = weight * actual
+        item.update({
+            "status": "已估计", "market_beta": coefficients[1],
+            "sector_beta": coefficients[2], "market_contribution": market,
+            "sector_contribution": sector,
+            "residual_contribution": total - market - sector,
+            "return_contribution": total,
+        })
+    if not any(p["weight"] > 0 for p in result["positions"]):
+        missing.append("缺少正权重持仓")
+    if sum(number(p.get("weight")) or 0 for p in positions if isinstance(p, dict)) > 1 + 1e-9:
+        missing.append("期初持仓权重之和超过净值")
+    if missing:
+        return result
+    for key in ("market_contribution", "sector_contribution", "residual_contribution"):
+        result[key] = sum(item[key] for item in result["positions"])
+    result["portfolio_return"] = sum(item["return_contribution"] for item in result["positions"])
+    result["common_factor_loss"] = -(result["market_contribution"] + result["sector_contribution"])
+    result["status"] = "已估计"
+    return result
+
+
 def risk_balance_reference(rows: list[dict]) -> list[dict]:
     """Non-binding inverse-vol reference weights for dashboard comparison."""
     scores = []

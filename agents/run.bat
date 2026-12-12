@@ -20,9 +20,8 @@ if "%CLAUDE_DECISION_TIMEOUT_SEC%"=="" set "CLAUDE_DECISION_TIMEOUT_SEC=180"
 if "%CLAUDE_DECISION_FAIL_CLOSED%"=="" set "CLAUDE_DECISION_FAIL_CLOSED=1"
 REM Crisis V-bounce probe (backtest 5d hit 80% avg +6%, probe 30% pos)
 if "%CRISIS_VBOUNCE_ENABLED%"=="" set "CRISIS_VBOUNCE_ENABLED=1"
-REM Auto-rebalance: pre-close hook writes signals/rebalance_plan.jsonl + submits orders
-REM Backtest 5d +$2.9K after falling-knife filter; falls back to dry-run if unset
-if "%AUTO_REBALANCE_EXECUTE%"=="" set "AUTO_REBALANCE_EXECUTE=1"
+REM Scheduled rebalancing is plan-only pending broker simulator acceptance.
+set "AUTO_REBALANCE_EXECUTE=0"
 
 cd /d "%SCRIPT_DIR%"
 if not exist logs mkdir logs
@@ -58,7 +57,7 @@ echo   TRADER_LIVE_FRACTION=%TRADER_LIVE_FRACTION%   (gradual rollout: 0.1=10%% 
 echo   TRADER_SIM_ACTIVE=%TRADER_SIM_ACTIVE%   (1=active probes; SIMULATE account only)
 echo   AI_CLI=%AI_CLI_PRIMARY%   fallback=%AI_CLI_FALLBACK%
 echo   CLAUDE_DECISION_GATE=%CLAUDE_DECISION_GATE%   (legacy name; 1=AI pre-trade approval required)
-echo   AUTO_REBALANCE_EXECUTE=%AUTO_REBALANCE_EXECUTE%   (1=pre-close 自动再平衡下单, 0=dry-run 只 log)
+echo   AUTO_REBALANCE_EXECUTE=%AUTO_REBALANCE_EXECUTE%   (plan-only pending broker acceptance)
 echo   Tools menu: run tools.bat
 echo   Log: logs\run_YYYYMMDD.log
 echo.

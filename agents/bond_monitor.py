@@ -187,6 +187,50 @@ def _correlation_regime(corr: float | None) -> tuple[str, str]:
     return ("broken",           f"相关性 {corr}，明显正相关，黄金 hedge 关系破裂 — 警惕 regime shift")
 
 
+def _bank_pressure_inputs():
+    """Only compare simultaneous observations. Never convert failure to a zero."""
+    from data_feeds import safe_yf_ticker
+    import logging
+
+    def missing(code):
+        logging.getLogger(__name__).warning("KBE/SPY unavailable [%s]", code)
+        return {"kbe_spy_status": "missing", "kbe_spy_error": code}
+
+    curves = []
+    for symbol in ("KBE", "SPY"):
+        try:
+            ticker = safe_yf_ticker(symbol, caller="bond_monitor.bank_pressure")
+            if ticker is None:
+                return missing(symbol + "_route")
+            hist = ticker.history(period="45d")
+        except Exception:
+            return missing(symbol + "_fetch")
+        try:
+            if hist is None or hist.empty or len(hist) < 21:
+                return missing(symbol + "_history")
+            dates = [stamp.date() for stamp in hist.index[-21:]]
+            if dates != sorted(set(dates)):
+                return missing(symbol + "_calendar")
+            prices = [float(p) for p in hist["Close"].iloc[-21:]]
+            if any(not math.isfinite(p) or p <= 0 for p in prices):
+                return missing(symbol + "_price")
+            curves.append((dates, prices))
+        except (TypeError, KeyError, AttributeError, ValueError, OverflowError):
+            return missing(symbol + "_schema")
+    if curves[0][0] != curves[1][0]:
+        return missing("session_mismatch")
+    kbe, spy = curves[0][1], curves[1][1]
+    now, before = kbe[-1] / spy[-1], kbe[0] / spy[0]
+    if not 0 < before < math.inf or not 0 < now < math.inf:
+        return missing("invalid_ratio")
+    delta = (now / before - 1) * 100
+    if not math.isfinite(delta):
+        return missing("invalid_delta")
+    return {"kbe_spy_status": "ok", "kbe_spy_error": None,
+            "kbe_spy_asof": curves[0][0][-1].isoformat(),
+            "kbe_spy_ratio": round(now, 5), "kbe_spy_20d_delta_pct": round(delta, 2)}
+
+
 def get_bond_monitor() -> dict:
     """入口：拉所有 yield + GLD 计算 correlation + anomaly."""
     asof = datetime.now().isoformat(timespec="minutes")
@@ -706,27 +750,18 @@ def get_bond_monitor() -> dict:
         pass  # Asia carry indicators 拉取失败, 静默降级
 
     # 8c.iii KBE/SPY 银行压力 proxy (银行相对大盘, SVB 前 2 周 -8% 就已跌破)
-    try:
-        import yfinance as yf
-        kbe_hist = yf.Ticker("KBE").history(period="45d")
-        spy_hist = yf.Ticker("SPY").history(period="45d")
-        if (kbe_hist is not None and spy_hist is not None
-                and not kbe_hist.empty and not spy_hist.empty
-                and len(kbe_hist) >= 21 and len(spy_hist) >= 21):
-            ratio_now = float(kbe_hist["Close"].iloc[-1]) / float(spy_hist["Close"].iloc[-1])
-            ratio_20d = float(kbe_hist["Close"].iloc[-21]) / float(spy_hist["Close"].iloc[-21])
-            delta_20d = round((ratio_now / ratio_20d - 1) * 100, 2)
-            macro_context["kbe_spy_ratio"] = round(ratio_now, 5)
-            macro_context["kbe_spy_20d_delta_pct"] = delta_20d
-            # 阈值: >-3% normal, -3~-6% warn (跑输), <-6% alert (SVB 前情), <-10% extreme
-            if delta_20d <= -10:
-                _warn("bad",  f"KBE/SPY 20d {delta_20d}% 银行严重跑输 (>-10% = SVB/2008 级危机前情)", "bank_stress_extreme")
-            elif delta_20d <= -6:
-                _warn("bad",  f"KBE/SPY 20d {delta_20d}% 银行明显跑输 (2023-SVB 前 2 周就是这个)", "bank_stress_alert")
-            elif delta_20d <= -3:
-                _warn("warn", f"KBE/SPY 20d {delta_20d}% 银行相对走弱 (需持续观察)", "bank_stress_warn")
-    except Exception:
-        pass  # KBE/SPY 拉取失败, 静默降级
+    bank = _bank_pressure_inputs()
+    macro_context.update(bank)
+    if bank["kbe_spy_status"] == "missing":
+        _warn("warn", "银行相对强弱数据不完整，暂不能判断银行压力", "bank_stress_missing")
+    else:
+        delta_20d = bank["kbe_spy_20d_delta_pct"]
+        if delta_20d <= -10:
+            _warn("bad",  f"KBE/SPY 20d {delta_20d}% 银行严重跑输 (>-10% = SVB/2008 级危机前情)", "bank_stress_extreme")
+        elif delta_20d <= -6:
+            _warn("bad",  f"KBE/SPY 20d {delta_20d}% 银行明显跑输 (2023-SVB 前 2 周就是这个)", "bank_stress_alert")
+        elif delta_20d <= -3:
+            _warn("warn", f"KBE/SPY 20d {delta_20d}% 银行相对走弱 (需持续观察)", "bank_stress_warn")
 
     # 9) Credit spreads — BAML IG + HY OAS (FRED 免费，卖方 credit desk 首选)
     #    IG >120bps = 收紧, >150bps = stress
