@@ -10,6 +10,8 @@ Yahoo Finance（尤其 quoteSummary）对这些市场符号静默返回 404。
 import urllib.request
 import json
 import logging
+import time
+from pathlib import Path
 import yfinance as yf
 
 # ── 非美市场符号格式白名单 ──────────────────────────────────────────────────
@@ -135,6 +137,55 @@ _YAHOO_INDEX_ALLOWLIST = frozenset({"000001.SS"})
 _BLOCKED_SEEN: set = set()   # 同一进程内 (symbol, caller) 只记一次, 避免刷日志
 
 
+# ── Yahoo 404 负缓存 (EVO-20261210-1) ───────────────────────────────────────
+# 同一符号 404 后 24h 内不再请求; 落盘, 重启后仍有效. 只第一次失败告警.
+YAHOO_404_CACHE_PATH = Path(__file__).resolve().parent / "logs" / "yahoo_404_cache.json"
+YAHOO_404_TTL_SEC = 86400
+
+
+def _neg_key(sym: str) -> str:
+    return (sym or "").strip().upper()
+
+
+def _neg_cache_load() -> dict:
+    try:
+        data = json.loads(Path(YAHOO_404_CACHE_PATH).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def yahoo_404_cached(sym: str, now: float | None = None) -> bool:
+    """符号在负缓存且未过期 → True (调用方不应再请求 Yahoo)."""
+    ts = _neg_cache_load().get(_neg_key(sym))
+    try:
+        age = (time.time() if now is None else now) - float(ts)
+    except (TypeError, ValueError):
+        return False
+    return 0 <= age < YAHOO_404_TTL_SEC
+
+
+def record_yahoo_404(sym: str, now: float | None = None) -> bool:
+    """登记 404. 返回 True 表示首次登记 (调用方据此决定是否告警); 写失败忽略."""
+    key = _neg_key(sym)
+    if not key or key == "UNKNOWN":
+        return False
+    cur = time.time() if now is None else now
+    data = _neg_cache_load()
+    first = not yahoo_404_cached(key, now=cur)
+    # 顺手清掉已过期条目, 防止文件无限增长
+    data = {k: v for k, v in data.items()
+            if isinstance(v, (int, float)) and 0 <= cur - v < YAHOO_404_TTL_SEC}
+    data[key] = cur
+    try:
+        path = Path(YAHOO_404_CACHE_PATH)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return first
+
+
 def safe_yf_ticker(sym: str, *, caller: str):
     """返回 yf.Ticker(sym); 非美或已退役符号返回 None 并记一条 routing_error 事件.
 
@@ -155,6 +206,8 @@ def safe_yf_ticker(sym: str, *, caller: str):
                     reason = "retired_symbol"
             except Exception:
                 pass
+            if not reason and yahoo_404_cached(t):
+                reason = "neg_cache_404"
     if reason:
         if (t, caller) not in _BLOCKED_SEEN:
             _BLOCKED_SEEN.add((t, caller))

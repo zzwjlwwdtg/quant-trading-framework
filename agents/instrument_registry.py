@@ -290,6 +290,62 @@ def sector_etf_for(ticker: str) -> Optional[str]:
     return sector_ticker
 
 
+# ─── Yahoo 符号解析 (EVO-20261210-1) ──────────────────────────────────────
+# 台湾: 上市(TWSE) 用 .TW, 上柜(TPEx) 用 .TWO. 后缀错了重试多少次都是 404,
+# 所以板块必须在 registry 单一源登记, 调用方不得自己拼后缀.
+_TW_BOARD: dict[str, str] = {
+    "2330": "TWSE",   # 台积电 (上市)
+    "6488": "TPEx",   # 环球晶 (上柜) → 6488.TWO
+}
+_TW_BOARD_SUFFIX = {"TWSE": ".TW", "TPEx": ".TWO"}
+# 已核实 Yahoo 无此符号 (持续 404) 的非美代码; 值为原因说明.
+_YAHOO_UNAVAILABLE: dict[str, str] = {
+    "JP.3688": "12-10 日志 3688.T 持续 404, 代码可能已变更/退市, 待人工核实",
+}
+
+
+def resolve_yahoo_symbol(ticker: str) -> dict:
+    """把任意形式的 ticker 解析为 Yahoo 符号 (只读, 不发请求).
+
+    返回 {"symbol": str|None, "exchange": str, "status": "ok"|"unavailable"|"unknown",
+          "reason": str}.
+    - 台湾: 按 _TW_BOARD 选 .TW / .TWO; 未登记的台湾代码 status="unknown"
+    - 日本: 代码在 _YAHOO_UNAVAILABLE → "unavailable"
+    - 裸 4 位数字且未登记 → "unknown" (不再默认当美股拼给 Yahoo)
+    - 其余按 exchange_for 推断, 美股返回裸符号
+    EVO-20261210-1: 只影响展示/数据路由, 不碰交易路径.
+    """
+    t = (ticker or "").upper().strip()
+    if not t:
+        return {"symbol": None, "exchange": "UNKNOWN", "status": "unknown", "reason": "empty"}
+    canon = normalize(t)
+    pfx, _, code = canon.partition(".")
+    bare_digits = t.isdigit() and 4 <= len(t) <= 5
+    if bare_digits:
+        if t in _TW_BOARD:
+            pfx, code = "TW", t
+        else:
+            return {"symbol": None, "exchange": "UNKNOWN", "status": "unknown",
+                    "reason": "bare_numeric_code_not_registered"}
+    if pfx == "TW":
+        board = _TW_BOARD.get(code)
+        if board is None:
+            return {"symbol": None, "exchange": "TW", "status": "unknown",
+                    "reason": "tw_board_not_registered"}
+        return {"symbol": code + _TW_BOARD_SUFFIX[board], "exchange": "TW",
+                "status": "ok", "reason": board}
+    if pfx == "JP":
+        why = _YAHOO_UNAVAILABLE.get(canon)
+        if why:
+            return {"symbol": None, "exchange": "JP", "status": "unavailable", "reason": why}
+        return {"symbol": code + ".T", "exchange": "JP", "status": "ok", "reason": ""}
+    ex = exchange_for(t)
+    if ex == "US":
+        return {"symbol": canon.removeprefix("US."), "exchange": "US",
+                "status": "ok", "reason": ""}
+    return {"symbol": t, "exchange": ex, "status": "ok", "reason": ""}
+
+
 def exchange_for(ticker: str) -> str:
     """返回 ticker 所属交易所市场代码。优先从 registry 读，未注册则从格式推断。
 

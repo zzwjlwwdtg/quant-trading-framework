@@ -416,6 +416,10 @@ class Yahoo404CallerFilter(logging.Filter):
                 record.args = ()
                 record_yahoo_event(symbol, caller=caller, site=site,
                                    reason="http404", event="yahoo_404")
+                # EVO-20261210-1: 同步登记 24h 负缓存, 之后 safe_yf_ticker 不再请求
+                if symbol != "unknown":
+                    from data_feeds import record_yahoo_404
+                    record_yahoo_404(symbol)
         except Exception:
             pass
         return True
