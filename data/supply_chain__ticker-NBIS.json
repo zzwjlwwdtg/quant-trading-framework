@@ -1,0 +1,126 @@
+{
+  "ticker": "NBIS",
+  "sector": "AI 云计算基础设施（Neocloud / GPU 云）",
+  "business": "Nebius Group（原 Yandex N.V. 剥离后的国际业务）提供全栈 AI 云服务：自建或租用数据中心，部署 NVIDIA GPU 集群，向 AI 实验室和大型科技公司出租 GPU 算力并提供配套软件平台；另持有 Toloka、Avride、TripleTen 等业务。",
+  "upstream": [
+    {
+      "name": "NVIDIA",
+      "ticker": "NVDA",
+      "note": "H100/H200/Blackwell（GB200/B200/GB300）GPU、InfiniBand/Spectrum-X 网络和 AI 软件栈，是资本开支中占比最大的一项；NVIDIA 同时是 Nebius 的股东和 NCP 合作伙伴",
+      "weight": 90,
+      "confidence": "high"
+    },
+    {
+      "name": "数据中心场地/托管与开发商（如 DataOne 新泽西 Vineland 项目、冰岛 Verne、巴黎 Equinix 等）",
+      "ticker": null,
+      "note": "提供数据中心场地、电力接入和 build-to-suit 托管；芬兰 Mäntsälä 为自建园区，美国主要扩张依赖第三方开发商",
+      "weight": 60,
+      "confidence": "medium"
+    },
+    {
+      "name": "Equinix",
+      "ticker": "EQIX",
+      "note": "部分区域（如巴黎）的托管机房和网络互联",
+      "weight": 30,
+      "confidence": "medium"
+    },
+    {
+      "name": "台系服务器 ODM/EMS（如 Foxconn/Wiwynn 等）",
+      "ticker": "2317.TW",
+      "note": "按 Nebius 自研规格代工服务器和机架；具体代工厂名单未完整披露",
+      "weight": 30,
+      "confidence": "low"
+    },
+    {
+      "name": "SK Hynix / Micron（HBM 与 DRAM，经 NVIDIA 间接采购）",
+      "ticker": "000660.KS",
+      "note": "GPU 所需的 HBM 和服务器内存，HBM 供给紧张会影响 GPU 交付节奏",
+      "weight": 20,
+      "confidence": "low"
+    },
+    {
+      "name": "电力公用事业及能源供应商",
+      "ticker": null,
+      "note": "为数据中心供电，电力容量是扩张 MW 规模的硬约束",
+      "weight": 20,
+      "confidence": "medium"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "Microsoft",
+      "ticker": "MSFT",
+      "note": "2025-09 签订多年期 GPU 算力合同，总价约 174 亿美元，最高约 194 亿美元，由新泽西 Vineland 数据中心供应，用于 Azure/OpenAI 等 AI 训练和推理；是当前最大的单一客户",
+      "weight": 85,
+      "confidence": "high"
+    },
+    {
+      "name": "Meta Platforms",
+      "ticker": "META",
+      "note": "2025-11 披露约 30 亿美元、5 年期 AI 基础设施合同，用于模型训练和推理",
+      "weight": 50,
+      "confidence": "high"
+    },
+    {
+      "name": "AI 原生初创公司和模型实验室（如 Mistral、Cursor 类 AI 应用、Recraft 等）",
+      "ticker": null,
+      "note": "按需或预留租用 GPU 集群，用于训练基础模型和做推理服务，属核心自助式云业务",
+      "weight": 35,
+      "confidence": "medium"
+    },
+    {
+      "name": "企业和科研机构客户（生命科学、自动驾驶、学术等）",
+      "ticker": null,
+      "note": "通过 Nebius AI Studio 和托管推理服务做模型微调与推理",
+      "weight": 15,
+      "confidence": "medium"
+    },
+    {
+      "name": "集团内业务（Avride 自动驾驶、Toloka 数据标注）",
+      "ticker": null,
+      "note": "内部使用算力；Toloka 已引入外部投资者（Bezos Expeditions 等）",
+      "weight": 5,
+      "confidence": "medium"
+    }
+  ],
+  "peers": [
+    {
+      "name": "CoreWeave",
+      "ticker": "CRWV",
+      "note": "同类 Neocloud，在 GPU 云租赁、超大规模客户合同和 NVIDIA 配额上直接竞争",
+      "confidence": "high"
+    },
+    {
+      "name": "Oracle（OCI）",
+      "ticker": "ORCL",
+      "note": "在大型 AI 训练集群合同上竞争（OpenAI/Meta 等）",
+      "confidence": "medium"
+    },
+    {
+      "name": "Amazon Web Services",
+      "ticker": "AMZN",
+      "note": "超大规模云厂商的 GPU 实例和自研 Trainium，争夺 AI 初创与企业客户",
+      "confidence": "medium"
+    },
+    {
+      "name": "IREN",
+      "ticker": "IREN",
+      "note": "由比特币矿企转型的 AI 云，在电力和数据中心资源及 Microsoft 类大单上竞争",
+      "confidence": "medium"
+    },
+    {
+      "name": "Lambda",
+      "ticker": null,
+      "note": "未上市 GPU 云厂商，争夺 AI 开发者和中型训练客户",
+      "confidence": "medium"
+    }
+  ],
+  "generated_at": "2026-12-04T05:03:46.720958+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-04T14:03:46.721959",
+    "age_sec": 725376,
+    "stale": false,
+    "refreshing": false
+  }
+}

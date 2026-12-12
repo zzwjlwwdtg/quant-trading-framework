@@ -1,0 +1,47 @@
+{
+  "current_target_range": "4.00-4.25",
+  "meetings": [
+    {
+      "date": "2027-01-27",
+      "days_until": 46,
+      "probabilities": {
+        "hike_25": 71,
+        "hold": 29
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "hawkish_lean"
+    }
+  ],
+  "implied_terminal_rate": "4.50-4.75",
+  "implied_terminal_date": "2027-H1",
+  "data_snapshot_date": "2026-12-11",
+  "recent_event_impact": "12/4 11月NFP -6K（低于预期），但 12 月加息概率仍约 95%，只排除了 50bp 大幅加息。12/9 FOMC 一致同意加息 25bp，目标区间升至 4.00-4.25。12/10 11月CPI 已公布，我没有查到具体数值。1 月加息概率从 12/10 CPI 公布前的 75.8% 降到 12/11 的 71.2%，说明 CPI 后预期略偏鸽，这是我的推断。",
+  "commentary": "数据快照日期为 2026-12-11，来自 Jin10 经 Gate.com 转引的 CME FedWatch 读数；12/10 CPI 公布前的读数是 75.8%。市场在 Warsh 领导的 Fed 12/9 加息后，仍定价 1 月 27 日再加息 25bp 的概率约 71%，hold 约 29%。点阵图中位数指向 4.6% 终点，即 2027 年约两次加息。3 月会议只有累计概率：来源之一给出累计 +25bp 38.8% / +50bp 54.3%，另一来源给出 44.2% / 45.3%，两者不一致，所以我没有列出 3 月、4 月的单次会议概率。11月NFP 为负，但市场仍倾向加息，因为通胀压力占主导。",
+  "sources": [
+    {
+      "url": "https://www.gate.com/news/detail/fed-rate-hike-odds-jump-to-712-for-january-2027-cme-fedwatch-shows-26203860",
+      "type": "secondary_cme_fedwatch_quote"
+    },
+    {
+      "url": "https://www.kucoin.com/news/flash/fed-hikes-25-bps-in-jan-2027-at-75-8-probability-before-cpi-release",
+      "type": "secondary_cme_fedwatch_quote"
+    },
+    {
+      "url": "https://www.cnbc.com/2026/12/09/fed-rate-decision-december-2026-live-updates.html",
+      "type": "news"
+    },
+    {
+      "url": "https://www.realestatenews.com/2026/12/04/fed-rate-hike-still-in-play-despite-disappointing-jobs-data",
+      "type": "news"
+    }
+  ],
+  "confidence": "medium",
+  "source_via": "claude_cli_websearch",
+  "fetched_at": "2026-12-12T06:33:27+00:00",
+  "_meta": {
+    "cached_at": "2026-12-12T15:33:27.976759",
+    "age_sec": 28776,
+    "stale": false,
+    "refreshing": false
+  }
+}

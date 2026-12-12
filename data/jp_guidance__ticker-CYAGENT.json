@@ -1,0 +1,82 @@
+{
+  "ticker": "CYAGENT",
+  "source_stock": "4751.T",
+  "direction": "新指引",
+  "revision_type": "initial",
+  "magnitude": "中",
+  "last_update": "2026-11-11",
+  "next_earnings": "2027-02-04",
+  "guidance_note": "FY2027/9 会社予想：売上高 1兆700億円（+10.2% YoY），営業利益 660億円（-14.6%），経常利益 660億円（-16.3%），親会社株主帰属純利益 350億円（-18.6%），年間配当 22円（DOE 5%维持）。",
+  "revision_reason": "这是新财年首次给出的指引，不是对旧指引的修正。与 FY2026/9 实绩相比：営業利益 772 → 660億円（-14.6%），純利益 430 → 350億円（-18.6%）。上期实绩里 hololive Dreams 等游戏业务表现强，净利润创历史新高；新财年在此基础上预计收入增加、利润减少，公司称因能见度有限，实绩可能与预想差距较大。注意：两次搜索都没打开 TDnet 決算短信原文，数字来自两家第三方来源，二者一致。next_earnings 2027-02-04 是按往年 Q1 披露节奏推测的，没有找到公开确认。",
+  "market_reaction": "不明",
+  "confidence": "medium",
+  "source_verified": true,
+  "source_status": "claude_cli_websearch",
+  "generated_at": "2026-12-10T02:04:30.167396+00:00",
+  "sources": [
+    {
+      "url": "https://minkabu.jp/stock/4751/settlement_summary",
+      "type": "news",
+      "title": "サイバーエージェント 決算短信要約・会社予想 (みんかぶ)"
+    }
+  ],
+  "source_via": "claude_cli_websearch",
+  "analyst_consensus": {
+    "n_analysts": 16,
+    "recommendation": "buy",
+    "current_price": 1292.5,
+    "forward_eps": 51.25,
+    "trailing_eps": 79.96,
+    "eps_growth_pct": -35.9,
+    "forward_pe": 25.22,
+    "trailing_pe": 16.16,
+    "target_mean": 1750.62,
+    "target_high": 2200.0,
+    "target_low": 1300.0,
+    "target_upside_pct": 35.4,
+    "revenue_growth_pct": 15.4,
+    "earnings_growth_pct": -11.6,
+    "next_earnings": "2027-02-05",
+    "implied_pe_hold": 828.42,
+    "implied_pe_hold_upside": -35.9,
+    "peg_fair_price": null,
+    "peg_ratio": null,
+    "hist_pe_median": null,
+    "hist_pe_p25": null,
+    "hist_pe_p75": null,
+    "hist_pe_n_days": null,
+    "implied_hist_median": null,
+    "implied_hist_p25": null,
+    "implied_hist_p75": null,
+    "implied_hist_upside": null,
+    "peer_pe_median": 17.59,
+    "peer_pe_n_peers": 4,
+    "peer_pe_details": [
+      {
+        "ticker": "4324.T",
+        "pe": 11.26
+      },
+      {
+        "ticker": "2433.T",
+        "pe": 23.91
+      },
+      {
+        "ticker": "2432.T",
+        "pe": 28.9
+      },
+      {
+        "ticker": "9418.T",
+        "pe": 6.2
+      }
+    ],
+    "implied_peer_median": 901.49,
+    "implied_peer_upside": -30.3,
+    "source": "yfinance analyst aggregation"
+  },
+  "_meta": {
+    "cached_at": "2026-12-10T11:05:02.355102",
+    "age_sec": 217701,
+    "stale": false,
+    "refreshing": false
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "ticker": "LITE",
+  "sector": "光通信/光电子器件",
+  "business": "Lumentum 设计并制造磷化铟(InP) EML/CW 激光器芯片、光收发模块、光路交换机(OCS)和 ROADM/WSS 等光器件，主要用于 AI 数据中心互联和电信网络，另有 3D 传感及工业激光业务。",
+  "upstream": [
+    {
+      "name": "Fabrinet",
+      "ticker": "FN",
+      "note": "光模块和光器件的代工组装与测试，是公司最主要的外包制造伙伴",
+      "weight": 85,
+      "confidence": "high"
+    },
+    {
+      "name": "Broadcom",
+      "ticker": "AVGO",
+      "note": "800G/1.6T 光模块所用的 DSP 芯片和驱动芯片",
+      "weight": 65,
+      "confidence": "medium"
+    },
+    {
+      "name": "Marvell Technology",
+      "ticker": "MRVL",
+      "note": "光模块 DSP 和 TIA/Driver 芯片，是 DSP 的第二供应来源",
+      "weight": 60,
+      "confidence": "medium"
+    },
+    {
+      "name": "AXT Inc",
+      "ticker": "AXTI",
+      "note": "磷化铟(InP)和砷化镓(GaAs)衬底，是激光器芯片晶圆厂的关键原材料",
+      "weight": 50,
+      "confidence": "medium"
+    },
+    {
+      "name": "Sumitomo Electric Industries",
+      "ticker": "5802.T",
+      "note": "InP 衬底和化合物半导体材料",
+      "weight": 35,
+      "confidence": "low"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "Alphabet (Google)",
+      "ticker": "GOOGL",
+      "note": "采购 OCS 光路交换机、高速光模块和 EML 激光器，用于 TPU 集群和数据中心互联",
+      "weight": 90,
+      "confidence": "medium"
+    },
+    {
+      "name": "NVIDIA",
+      "ticker": "NVDA",
+      "note": "采购 CPO 共封装光学用的超高功率 CW 激光器，以及 AI 集群用的光模块",
+      "weight": 75,
+      "confidence": "medium"
+    },
+    {
+      "name": "Ciena",
+      "ticker": "CIEN",
+      "note": "采购 ROADM/WSS、可调谐激光器等电信传输器件，用于光传输设备",
+      "weight": 60,
+      "confidence": "high"
+    },
+    {
+      "name": "Cisco Systems",
+      "ticker": "CSCO",
+      "note": "采购光模块和电信光器件，用于路由交换和相干光传输",
+      "weight": 50,
+      "confidence": "high"
+    },
+    {
+      "name": "Amazon (AWS) / Meta 等超大规模云厂商",
+      "ticker": "AMZN",
+      "note": "采购数据中心 800G/1.6T 光收发模块和激光器芯片（经模块厂间接或直接采购）",
+      "weight": 45,
+      "confidence": "medium"
+    },
+    {
+      "name": "Apple",
+      "ticker": "AAPL",
+      "note": "采购 VCSEL 3D 传感激光器，用于 Face ID 和 LiDAR",
+      "weight": 25,
+      "confidence": "high"
+    }
+  ],
+  "peers": [
+    {
+      "name": "Coherent Corp",
+      "ticker": "COHR",
+      "note": "InP/VCSEL 激光器芯片、数据通信光模块、WSS 电信器件和 OCS，几乎全线正面竞争",
+      "confidence": "high"
+    },
+    {
+      "name": "中际旭创 (Innolight)",
+      "ticker": "300308.SZ",
+      "note": "800G/1.6T 数据中心光模块全球份额龙头，在云厂商光模块订单上直接竞争",
+      "confidence": "medium"
+    },
+    {
+      "name": "Broadcom",
+      "ticker": "AVGO",
+      "note": "自研 EML/VCSEL 激光器芯片及 CPO 方案，在激光器芯片和共封装光学方向竞争",
+      "confidence": "medium"
+    },
+    {
+      "name": "Applied Optoelectronics",
+      "ticker": "AAOI",
+      "note": "数据中心光模块和激光器芯片，在云厂商订单上竞争",
+      "confidence": "medium"
+    },
+    {
+      "name": "Sumitomo Electric Industries",
+      "ticker": "5802.T",
+      "note": "EML 激光器芯片和光器件，在高速 InP 激光器供应上竞争",
+      "confidence": "low"
+    }
+  ],
+  "generated_at": "2026-12-08T05:03:41.410722+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-08T14:03:41.431597",
+    "age_sec": 379781,
+    "stale": false,
+    "refreshing": false
+  }
+}

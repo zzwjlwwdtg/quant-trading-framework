@@ -1,0 +1,133 @@
+{
+  "ticker": "USO",
+  "sector": "原油商品ETF（能源/WTI原油期货）",
+  "business": "USO通过持有NYMEX近月WTI轻质低硫原油期货合约来跟踪美国原油价格的日内变动，按视同规则以其标的WTI原油供需链分析。",
+  "upstream": [
+    {
+      "name": "埃克森美孚",
+      "ticker": "XOM",
+      "note": "美国最大原油生产商之一，2024年收购先锋自然资源后成为二叠纪盆地WTI原油的核心供给方",
+      "weight": 90,
+      "confidence": "medium"
+    },
+    {
+      "name": "雪佛龙",
+      "ticker": "CVX",
+      "note": "二叠纪盆地及墨西哥湾原油大规模生产，WTI现货供给主力",
+      "weight": 80,
+      "confidence": "medium"
+    },
+    {
+      "name": "康菲石油",
+      "ticker": "COP",
+      "note": "美国最大独立勘探开发商，二叠纪/Eagle Ford/Bakken页岩油供给",
+      "weight": 70,
+      "confidence": "medium"
+    },
+    {
+      "name": "EOG资源",
+      "ticker": "EOG",
+      "note": "页岩油龙头，影响美国原油边际产量与WTI供给弹性",
+      "weight": 55,
+      "confidence": "medium"
+    },
+    {
+      "name": "西方石油",
+      "ticker": "OXY",
+      "note": "二叠纪盆地主要生产商，供给WTI交割地库欣相关原油",
+      "weight": 50,
+      "confidence": "medium"
+    },
+    {
+      "name": "芝商所（NYMEX）",
+      "ticker": "CME",
+      "note": "WTI原油期货的上市与清算交易所，USO持仓的直接交易对手基础设施",
+      "weight": 40,
+      "confidence": "high"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "瓦莱罗能源",
+      "ticker": "VLO",
+      "note": "美国最大独立炼油商，采购WTI等原油炼制汽油/柴油/航煤",
+      "weight": 85,
+      "confidence": "medium"
+    },
+    {
+      "name": "马拉松原油",
+      "ticker": "MPC",
+      "note": "美国炼能最大炼油商之一，原油主要买家",
+      "weight": 80,
+      "confidence": "medium"
+    },
+    {
+      "name": "Phillips 66",
+      "ticker": "PSX",
+      "note": "炼油与化工一体化，采购原油作炼化原料",
+      "weight": 65,
+      "confidence": "medium"
+    },
+    {
+      "name": "PBF能源",
+      "ticker": "PBF",
+      "note": "独立炼油商，对原油采购成本高度敏感",
+      "weight": 45,
+      "confidence": "medium"
+    },
+    {
+      "name": "达美航空",
+      "ticker": "DAL",
+      "note": "航煤终端消费者，原油价格直接决定燃油成本",
+      "weight": 35,
+      "confidence": "medium"
+    },
+    {
+      "name": "陶氏化学",
+      "ticker": "DOW",
+      "note": "石化原料需求方，原油衍生品下游消费",
+      "weight": 25,
+      "confidence": "low"
+    }
+  ],
+  "peers": [
+    {
+      "name": "United States Brent Oil Fund",
+      "ticker": "BNO",
+      "note": "跟踪布伦特原油期货，同发行商的国际油价替代产品",
+      "confidence": "high"
+    },
+    {
+      "name": "United States 12 Month Oil Fund",
+      "ticker": "USL",
+      "note": "持有12个月份WTI期货分散展期损耗，同标的不同期限结构",
+      "confidence": "high"
+    },
+    {
+      "name": "ProShares Ultra Bloomberg Crude Oil",
+      "ticker": "UCO",
+      "note": "2倍杠杆原油ETF，争夺短线交易资金",
+      "confidence": "high"
+    },
+    {
+      "name": "Invesco DB Oil Fund",
+      "ticker": "DBO",
+      "note": "优化展期的WTI原油期货ETF，降低contango损耗",
+      "confidence": "high"
+    },
+    {
+      "name": "Energy Select Sector SPDR",
+      "ticker": "XLE",
+      "note": "通过能源股间接暴露油价，资金替代选项",
+      "confidence": "medium"
+    }
+  ],
+  "generated_at": "2026-12-10T10:33:39.601573+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-10T19:33:39.634694",
+    "age_sec": 187183,
+    "stale": false,
+    "refreshing": false
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "ticker": "ARE",
+  "source_stock": "5857.T",
+  "direction": "待核验",
+  "revision_type": "unverified",
+  "magnitude": "不明",
+  "last_update": "2026-08-04",
+  "next_earnings": "待核验",
+  "guidance_note": "我找到的最新官方通期指引来自 2026-08-04 公布的 1Q 決算短信（2027年3月期，IFRS）：売上収益 6,800 億円（+19.3% YoY）、営業利益 410 億円、税引前利益 400 億円、親会社帰属利益 290 億円。该日期早于近 90 天窗口（2026-09-11 起）。11 月前后应已公布 2Q 决算，但两次搜索都没找到其原文。",
+  "revision_reason": "8/4 的 1Q 短信写明直近业绩预想修正“無”，通期 290 億円不变。1Q 最终利益 86.1 億円，为上年同期的 2.4 倍，占上期计划的 61.5%。2Q 公告中是否上修尚未核实。みんかぶ 10/20 汇总的 analyst consensus 为売上 7,443 億円、純利 319 億円，高于公司指引，有上修空间，但这只是推测，不是官方数字。",
+  "market_reaction": "不明",
+  "confidence": "low",
+  "source_verified": true,
+  "source_status": "claude_cli_websearch",
+  "generated_at": "2026-12-10T02:04:30.027537+00:00",
+  "sources": [
+    {
+      "url": "https://www2.jpx.co.jp/disc/58570/081220260804508422_tse-qcedifsm-58570-20260804358570-ixbrl.htm",
+      "type": "TDnet",
+      "title": "2027年3月期 第1四半期決算短信〔IFRS〕(連結) AREホールディングス"
+    },
+    {
+      "url": "https://s.kabutan.jp/news/k202608040075/",
+      "type": "news",
+      "title": "AREHD、4-6月期(1Q)最終は2.4倍増益で着地"
+    },
+    {
+      "url": "https://s.minkabu.jp/stock/5857/analyst_consensus",
+      "type": "news",
+      "title": "AREホールディングス 証券アナリスト予想"
+    }
+  ],
+  "source_via": "claude_cli_websearch",
+  "analyst_consensus": {
+    "n_analysts": 1,
+    "recommendation": "none",
+    "current_price": 3475.0,
+    "forward_eps": 178.8,
+    "trailing_eps": 387.39,
+    "eps_growth_pct": -53.8,
+    "forward_pe": 19.44,
+    "trailing_pe": 8.97,
+    "target_mean": 6900.0,
+    "target_high": 6900.0,
+    "target_low": 6900.0,
+    "target_upside_pct": 98.6,
+    "revenue_growth_pct": 66.1,
+    "earnings_growth_pct": 70.4,
+    "next_earnings": "2027-02-03",
+    "implied_pe_hold": 1603.89,
+    "implied_pe_hold_upside": -53.8,
+    "peg_fair_price": null,
+    "peg_ratio": null,
+    "hist_pe_median": null,
+    "hist_pe_p25": null,
+    "hist_pe_p75": null,
+    "hist_pe_n_days": null,
+    "implied_hist_median": null,
+    "implied_hist_p25": null,
+    "implied_hist_p75": null,
+    "implied_hist_upside": null,
+    "peer_pe_median": 13.46,
+    "peer_pe_n_peers": 2,
+    "peer_pe_details": [
+      {
+        "ticker": "5714.T",
+        "pe": 15.65
+      },
+      {
+        "ticker": "5711.T",
+        "pe": 11.27
+      }
+    ],
+    "implied_peer_median": 2406.65,
+    "implied_peer_upside": -30.7,
+    "source": "yfinance analyst aggregation"
+  },
+  "_meta": {
+    "cached_at": "2026-12-10T11:04:58.436398",
+    "age_sec": 217705,
+    "stale": false,
+    "refreshing": false
+  }
+}
