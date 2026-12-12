@@ -2455,8 +2455,8 @@ def _fetch_peer_median_pe(ticker: str) -> dict | None:
         if not peer_tickers:
             return None
         from data_feeds import peer_valuation_info
-        from instrument_registry import normalize
-        pes, skipped, seen = [], {}, set()
+        from instrument_registry import normalize, resolve_yahoo_symbol
+        pes, skipped, seen, detail = [], {}, set(), {}
         for pt in peer_tickers[:6]:
             if not isinstance(pt, str):
                 continue
@@ -2464,7 +2464,22 @@ def _fetch_peer_median_pe(ticker: str) -> dict | None:
             if key in seen:
                 continue
             seen.add(key)
-            info, status = peer_valuation_info(pt, _WEBUI_CACHE_DIR)
+            # EVO-20261210-1: 符号经 registry 解析, 不自己拼后缀; 台湾上柜 6488→.TWO,
+            # 未登记/已核实不可用的代码不再请求 Yahoo (避免必然 404)
+            res = resolve_yahoo_symbol(pt)
+            if res["exchange"] == "UNKNOWN":
+                # 无法归属任何市场 (空/裸数字/非法格式) → 沿用原 invalid 分类
+                skipped["invalid"] = skipped.get("invalid", 0) + 1
+                continue
+            if res["status"] != "ok":
+                # 已核实 Yahoo 无此符号: 计入 unsupported (保持原分类), 另留明细展示
+                skipped["unsupported"] = skipped.get("unsupported", 0) + 1
+                detail[pt] = "数据源无此符号"
+                continue
+            if res["exchange"] != "US":
+                skipped["unsupported"] = skipped.get("unsupported", 0) + 1
+                continue
+            info, status = peer_valuation_info(res["symbol"], _WEBUI_CACHE_DIR)
             if status != "ok":
                 skipped[status] = skipped.get(status, 0) + 1
                 continue
@@ -2478,9 +2493,20 @@ def _fetch_peer_median_pe(ticker: str) -> dict | None:
             "n_peers": len(pes),
             "peers": pes,
             "skipped": skipped,
+            # 负缓存/无此符号时明确展示, 不静默留空
+            "skipped_labels": {k: _PEER_SKIP_LABELS.get(k, k) for k in skipped},
+            "skipped_detail": detail,
         }
     except Exception:
         return None
+
+
+_PEER_SKIP_LABELS = {
+    "not_found": "数据源无此符号",
+    "unsupported": "非美市场符号, 不走 Yahoo",
+    "unavailable": "数据源暂不可用",
+    "invalid": "符号格式无效",
+}
 
 
 def _finite_number(value):
@@ -2843,6 +2869,7 @@ def _fetch_analyst_consensus(
             "peer_pe_n_peers":         peer_pe["n_peers"] if peer_pe else None,
             "peer_pe_details":         peer_pe["peers"] if peer_pe else None,
             "peer_pe_skipped":         peer_pe.get("skipped", {}) if peer_pe else {},
+            "peer_pe_skipped_labels":  peer_pe.get("skipped_labels", {}) if peer_pe else {},
             "implied_peer_median":     implied_peer_median,
             "implied_peer_upside":     implied_peer_upside,
             "source":             "yfinance analyst aggregation",

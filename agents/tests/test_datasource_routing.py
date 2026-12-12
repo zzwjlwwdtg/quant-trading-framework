@@ -330,7 +330,8 @@ class _EventsCase(unittest.TestCase):
         self.retired = Path(self.tmp) / "retired_symbols.json"
         for p in (patch.object(dsh, "ROUTING_EVENTS_PATH", self.events),
                   patch.object(dsh, "_retired_state_path", return_value=self.retired),
-                  patch.object(df, "_BLOCKED_SEEN", set())):
+                  patch.object(df, "_BLOCKED_SEEN", set()),
+                  patch.object(df, "YAHOO_404_CACHE_PATH", Path(self.tmp) / "neg404.json")):
             p.start()
             self.addCleanup(p.stop)
         self.addCleanup(shutil.rmtree, self.tmp, True)
