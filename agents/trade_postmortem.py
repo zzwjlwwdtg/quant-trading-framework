@@ -1278,7 +1278,15 @@ def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
     except Exception as exc:
         anchor_profile = {"proposal": "EVO-20261206-2", "read_only": True, "label": None,
                           "status": f"error: {type(exc).__name__}"}
+    # EVO-20261213-1: 数据质量时间线 (只读诊断; 失败不影响复盘)
+    try:
+        dq_timeline = data_quality_timeline_for(
+            sell["ticker"], (entry_chain or {}).get("entry_ts"), sell["decision_ts"])
+    except Exception as exc:
+        dq_timeline = {"proposal": "EVO-20261213-1", "read_only": True, "group": "no_record",
+                       "status": f"error: {type(exc).__name__}"}
     return {"order_id": sell["order_id"], "ticker": sell["ticker"], "qty": sell["qty"], "price": sell["price"],
+            "data_quality_timeline": dq_timeline,                             # EVO-20261213-1
             "ts": sell["decision_ts"], "tag": sell["tag"], "nature": classify_sell(sell["tag"], sell.get("decision")),
             "provider": provider, "status": status,
             "ok": parsed is not None, "analysis": parsed,
@@ -1647,7 +1655,71 @@ def replay_trailing_stop_coverage(*, expected: int = 30, **paths) -> dict:
         report["selection_verified"] = False
     report["selection_limitation"] = (
         "无法排序的卖出可能属于止损；缺失或错误的源文件也会使选择无法核实")
+    # EVO-20261213-1: 只读附加数据质量四分组; 失败不影响既有字段
+    try:
+        entry_ts = {}
+        for rv in load_review_archive():
+            chain = rv.get("entry_chain") if isinstance(rv, dict) else None
+            if isinstance(chain, dict) and rv.get("order_id") is not None:
+                entry_ts[str(rv["order_id"])] = chain.get("entry_ts")
+        report["data_quality_groups"] = summarize_data_quality_groups(
+            report.get("records") or [], entry_ts)
+    except Exception as exc:
+        report["data_quality_groups"] = {
+            "proposal": "EVO-20261213-1", "read_only": True,
+            "error": f"数据质量分组失败：{type(exc).__name__}"}
     return report
+
+
+def data_quality_timeline_for(ticker: str, entry_ts, stop_ts, *,
+                              history_path: Path | None = None) -> dict:
+    """EVO-20261213-1: 单笔止损的数据质量时间线 (只读; 入场时间缺失 → no_record)."""
+    from data_quality import replay_quality_timeline
+    if entry_ts in (None, "", "missing"):
+        return {"proposal": "EVO-20261213-1", "read_only": True, "ticker": ticker,
+                "entry_state": None, "holding_states": [], "timeline": [],
+                "group": "no_record", "reason": "entry_ts_missing"}
+    return replay_quality_timeline(ticker, entry_ts, stop_ts, history_path=history_path)
+
+
+def summarize_data_quality_groups(records: list[dict], entry_ts_by_order: dict, *,
+                                  history_path: Path | None = None) -> dict:
+    """止损按数据质量四分组汇总: 每笔唯一归组, 无记录占比单列.
+
+    各组给出 hindsight_verdict 分布与止损成交偏离 (deviation_bps) 均值。
+    只描述关联, 不改任何交易规则。
+    """
+    from data_quality import DQ_GROUPS
+    groups = {g: {"orders": 0, "verdicts": {}, "deviation_bps_known": 0,
+                  "deviation_bps_avg": None, "order_ids": []} for g in DQ_GROUPS}
+    devs: dict[str, list[float]] = {g: [] for g in DQ_GROUPS}
+    for row in records:
+        oid = str(row.get("order_id"))
+        meas = row.get("trailing_stop_measurement")
+        tl = data_quality_timeline_for(
+            row.get("ticker", ""), entry_ts_by_order.get(oid), row.get("sort_ts"),
+            history_path=history_path)
+        g = groups[tl["group"]]
+        g["orders"] += 1
+        g["order_ids"].append(oid)
+        v = row.get("hindsight_verdict") or "unknown"
+        g["verdicts"][v] = g["verdicts"].get(v, 0) + 1
+        dev = meas.get("deviation_bps") if isinstance(meas, dict) else None
+        if isinstance(dev, (int, float)) and not isinstance(dev, bool):
+            devs[tl["group"]].append(float(dev))
+    for name, vals in devs.items():
+        groups[name]["deviation_bps_known"] = len(vals)
+        groups[name]["deviation_bps_avg"] = sum(vals) / len(vals) if vals else None
+    total = len(records)
+    return {
+        "proposal": "EVO-20261213-1", "read_only": True, "total": total,
+        "groups": groups,
+        "no_record_rate": groups["no_record"]["orders"] / total if total else None,
+        "entry_critical_nonempty": groups["entry_critical"]["orders"] > 0,
+        "interpretation": ("entry_critical 非空 → allow_new_risk 门可能有绕过路径, 应另开提案; "
+                           "turned_critical_in_hold 集中 → 数据修复优先持仓标的。仅描述关联, 不代表因果。"),
+        "trading_authorized": False,
+    }
 
 
 def replay_execution_evidence_metrics(
