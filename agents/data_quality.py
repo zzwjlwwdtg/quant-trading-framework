@@ -569,6 +569,129 @@ def audit_latest_signal_files(signals_dir: Path, max_age_hours: float = 36.0) ->
     }
 
 
+# ── EVO-20261213-1: 数据质量状态时间线回放 (只读诊断) ────────────────────────
+# 目的: 回答"被止损的仓位, 入场时/持仓期间读到的信号文件是不是 critical".
+# 数据源: signals/data_quality_history.jsonl, 每行是一份 audit_latest_signal_files
+# 报告 (含 generated_at 与 files[]). 本段只读, 不改 allow_new_risk / 任何交易路径.
+DQ_HISTORY_NAME = "data_quality_history.jsonl"
+DQ_GROUPS = ("entry_critical", "turned_critical_in_hold", "all_ok", "no_record")
+
+
+def append_audit_history(report: dict, path: Path) -> bool:
+    """把一份审计报告追加到历史 jsonl (供时间线回放用). 失败返回 False, 不抛."""
+    try:
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(report, ensure_ascii=False) + "\n")
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def _aware_utc(value) -> datetime | None:
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        try:
+            dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _iter_audit_history(path: Path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(rec, dict):
+                    yield rec
+    except OSError:
+        return
+
+
+def classify_quality_timeline(entry_state: str | None, holding_states: list[str]) -> str:
+    """四分组 (互斥): 入场时 critical / 入场 ok 持仓转 critical / 全程 ok / 无记录.
+
+    入场时刻没有记录 (无法确定入场状态) 一律归 no_record, 不猜测.
+    warning 视为非 critical.
+    """
+    if entry_state is None:
+        return "no_record"
+    if entry_state == "critical":
+        return "entry_critical"
+    if any(s == "critical" for s in holding_states):
+        return "turned_critical_in_hold"
+    return "all_ok"
+
+
+def replay_quality_timeline(
+    ticker: str,
+    start,
+    end,
+    *,
+    history_path: Path | None = None,
+    records: list[dict] | None = None,
+) -> dict:
+    """回放 ticker 在 [start, end] 窗口内的数据质量状态时间线 (只读).
+
+    start=入场时刻, end=止损时刻. 入场状态取 start 及之前最近一条记录;
+    持仓期间状态取 (start, end] 内的全部记录. records 可直接传入 (测试用),
+    否则读 history_path (默认 signals/data_quality_history.jsonl).
+    """
+    start_dt, end_dt = _aware_utc(start), _aware_utc(end)
+    out = {
+        "proposal": "EVO-20261213-1", "read_only": True, "ticker": ticker,
+        "window": {"start": start_dt.isoformat() if start_dt else None,
+                   "end": end_dt.isoformat() if end_dt else None},
+        "entry_state": None, "entry_issue_codes": [], "holding_states": [],
+        "holding_issue_codes": [], "timeline": [], "group": "no_record",
+    }
+    if start_dt is None or end_dt is None or end_dt < start_dt:
+        out["reason"] = "window_invalid"
+        return out
+    if records is None:
+        path = Path(history_path) if history_path else (
+            Path(__file__).resolve().parent / "signals" / DQ_HISTORY_NAME)
+        records = _iter_audit_history(path)
+    want = _bare_ticker(ticker)
+    points = []
+    for rec in records:
+        at = _aware_utc(rec.get("generated_at"))
+        if at is None or at > end_dt:
+            continue
+        for item in rec.get("files") or []:
+            if not isinstance(item, dict):
+                continue
+            name = _ticker_from_signal_filename(str(item.get("file") or ""))
+            if _bare_ticker(name) != want:
+                continue
+            status = item.get("status")
+            if status in ("retired", "legacy", "ignored") or not status:
+                continue   # 非行情质量状态, 不当作"有记录"
+            codes = sorted({str(i.get("code")) for i in item.get("issues") or []
+                            if isinstance(i, dict) and i.get("code")
+                            and i.get("level") in ("critical", "warning")})
+            points.append((at, str(status), codes))
+    points.sort(key=lambda p: p[0])
+    before = [p for p in points if p[0] <= start_dt]
+    during = [p for p in points if p[0] > start_dt]
+    if before:
+        out["entry_state"], out["entry_issue_codes"] = before[-1][1], before[-1][2]
+    out["holding_states"] = [p[1] for p in during]
+    out["holding_issue_codes"] = sorted({c for p in during for c in p[2]})
+    out["timeline"] = [{"at": p[0].isoformat(), "status": p[1], "issue_codes": p[2]}
+                       for p in ([before[-1]] if before else []) + during]
+    out["group"] = classify_quality_timeline(out["entry_state"], out["holding_states"])
+    return out
+
+
 def summarize_defect_closure(
     inventory: dict,
     checks: list[dict],
