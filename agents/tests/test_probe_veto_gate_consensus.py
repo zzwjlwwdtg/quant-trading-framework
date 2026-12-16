@@ -555,6 +555,206 @@ class ResearchGateBucketTests(unittest.TestCase):
             self.assertIn(b, breakdown)
 
 
+# ── EVO-20261216-2: 预注册假设 H_trend_contradiction（第一阶段只做研究）──
+
+import _backtest_probe_entry_gate as bpeg
+
+
+def _tc_sample(date: str, a_group: bool, ret_pct: float, stopped: bool,
+               ticker: str = "US.TEST", price: float = 100.0,
+               stop_ref: float = 90.0, chase_count: int = 0) -> dict:
+    return {
+        "ticker": ticker,
+        "date": date,
+        "market": ({"trend": "down", "ma_stack": "bear"} if a_group
+                   else {"trend": "up", "ma_stack": "bull"}),
+        "price": price,
+        "stop_ref": stop_ref,
+        "chase_count": chase_count,
+        "ret_pct": ret_pct,
+        "stopped": stopped,
+    }
+
+
+def _tc_period_samples(date: str, a_n: int = 30, a_ret: float = -3.0,
+                       a_stopped: bool = True, b_n: int = 30,
+                       b_ret: float = 2.0, b_stopped: bool = False) -> list:
+    return ([_tc_sample(date, True, a_ret, a_stopped) for _ in range(a_n)]
+            + [_tc_sample(date, False, b_ret, b_stopped) for _ in range(b_n)])
+
+
+class TrendContradictionClassifyTests(unittest.TestCase):
+
+    def test_down_and_bear_is_a_group(self):
+        self.assertIs(bpeg.is_trend_contradiction(
+            {"trend": "down", "ma_stack": "bear"}), True)
+
+    def test_only_one_field_is_b_group(self):
+        self.assertIs(bpeg.is_trend_contradiction(
+            {"trend": "down", "ma_stack": "bull"}), False)
+        self.assertIs(bpeg.is_trend_contradiction(
+            {"trend": "up", "ma_stack": "bear"}), False)
+
+    def test_missing_field_returns_none_not_block(self):
+        """字段缺失维持现有行为: 返回 None, 不当成趋势矛盾."""
+        self.assertIsNone(bpeg.is_trend_contradiction({"trend": "down"}))
+        self.assertIsNone(bpeg.is_trend_contradiction({"ma_stack": "bear"}))
+        self.assertIsNone(bpeg.is_trend_contradiction(
+            {"trend": None, "ma_stack": "bear"}))
+        self.assertIsNone(bpeg.is_trend_contradiction(
+            {"trend": "", "ma_stack": "bear"}))
+        self.assertIsNone(bpeg.is_trend_contradiction(None))
+
+    def test_case_insensitive(self):
+        self.assertIs(bpeg.is_trend_contradiction(
+            {"trend": "DOWN", "ma_stack": " Bear "}), True)
+
+
+class ProbeEligibleTests(unittest.TestCase):
+
+    def test_valid_stop_within_18pct(self):
+        self.assertTrue(bpeg.probe_eligible(100.0, 90.0, 0))
+        self.assertTrue(bpeg.probe_eligible(100.0, 82.0, 1))
+
+    def test_stop_distance_over_18pct_rejected(self):
+        self.assertFalse(bpeg.probe_eligible(100.0, 81.0, 0))
+
+    def test_invalid_stop_rejected(self):
+        self.assertFalse(bpeg.probe_eligible(100.0, None, 0))
+        self.assertFalse(bpeg.probe_eligible(100.0, 0, 0))
+        self.assertFalse(bpeg.probe_eligible(100.0, 100.0, 0))
+        self.assertFalse(bpeg.probe_eligible(100.0, 105.0, 0))
+        self.assertFalse(bpeg.probe_eligible(None, 90.0, 0))
+
+    def test_chase_two_rejected(self):
+        self.assertFalse(bpeg.probe_eligible(100.0, 90.0, 2))
+
+
+class SimulateTrailExitTests(unittest.TestCase):
+
+    def test_trail_8_triggers_from_peak(self):
+        out = bpeg.simulate_trail_exit(100.0, [105.0, 110.0, 101.0, 120.0])
+        self.assertTrue(out["stopped"])
+        self.assertEqual(out["hold_days"], 3)
+        self.assertAlmostEqual(out["ret_pct"], 1.0, places=6)
+
+    def test_time_exit_after_10_days(self):
+        closes = [100.0 + i for i in range(1, 15)]
+        out = bpeg.simulate_trail_exit(100.0, closes)
+        self.assertFalse(out["stopped"])
+        self.assertEqual(out["hold_days"], 10)
+        self.assertAlmostEqual(out["ret_pct"], 10.0, places=6)
+
+    def test_drop_from_entry_triggers_stop(self):
+        out = bpeg.simulate_trail_exit(100.0, [95.0, 92.0])
+        self.assertTrue(out["stopped"])
+        self.assertAlmostEqual(out["ret_pct"], -8.0, places=6)
+
+    def test_bad_input_returns_none(self):
+        self.assertIsNone(bpeg.simulate_trail_exit(100.0, []))
+        self.assertIsNone(bpeg.simulate_trail_exit(0, [100.0]))
+        self.assertIsNone(bpeg.simulate_trail_exit(100.0, [None]))
+
+
+class EvaluateTrendContradictionTests(unittest.TestCase):
+
+    def test_preregistered_constants_locked(self):
+        """判定线开发前写死, 改动必须显式改测试."""
+        self.assertEqual(bpeg.H_TC_PERIODS["train"], ("2018-01-01", "2022-12-31"))
+        self.assertEqual(bpeg.H_TC_PERIODS["oos"], ("2023-01-01", "2026-11-30"))
+        self.assertEqual(bpeg.H_TC_MIN_A_N, 30)
+        self.assertAlmostEqual(bpeg.H_TC_MIN_STOP_RATE_GAP, 0.05)
+        self.assertAlmostEqual(bpeg.H_TC_MAX_STOP_DISTANCE, 0.18)
+        self.assertEqual(bpeg.H_TC_MAX_CHASE_SIGNALS, 2)
+        self.assertAlmostEqual(bpeg.H_TC_TRAIL_PCT, 0.08)
+        self.assertEqual(bpeg.H_TC_TIME_EXIT_DAYS, 10)
+        self.assertIn(("USO", "2026-12-15"), bpeg.H_TC_EXCLUDED_SAMPLES)
+
+    def test_pass_when_both_periods_meet_all(self):
+        samples = (_tc_period_samples("2020-03-02")
+                   + _tc_period_samples("2024-05-01"))
+        result = bpeg.evaluate_h_trend_contradiction(samples)
+        self.assertEqual(result["verdict"], "PASS")
+        self.assertTrue(result["periods"]["train"]["pass"])
+        self.assertTrue(result["periods"]["oos"]["pass"])
+        self.assertEqual(result["periods"]["train"]["A"]["n"], 30)
+
+    def test_fail_when_a_n_below_30(self):
+        samples = (_tc_period_samples("2020-03-02")
+                   + _tc_period_samples("2024-05-01", a_n=29))
+        result = bpeg.evaluate_h_trend_contradiction(samples)
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertFalse(result["periods"]["oos"]["checks"]["a_n_ge_30"])
+
+    def test_fail_when_median_not_below(self):
+        """均值低但中位数不低于 B 组时不通过."""
+        a = ([_tc_sample("2019-06-03", True, 3.0, True) for _ in range(20)]
+             + [_tc_sample("2019-06-03", True, -40.0, True) for _ in range(10)])
+        b = [_tc_sample("2019-06-03", False, 2.0, False) for _ in range(30)]
+        samples = a + b + _tc_period_samples("2024-05-01")
+        result = bpeg.evaluate_h_trend_contradiction(samples)
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertFalse(
+            result["periods"]["train"]["checks"]["a_avg_and_median_below_b"])
+
+    def test_fail_when_stop_gap_below_5pp(self):
+        samples = (_tc_period_samples("2020-03-02", b_stopped=True)
+                   + _tc_period_samples("2024-05-01"))
+        result = bpeg.evaluate_h_trend_contradiction(samples)
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertFalse(
+            result["periods"]["train"]["checks"]["a_stop_rate_gap_ge_5pp"])
+
+    def test_fail_when_a_total_pnl_not_negative(self):
+        samples = (_tc_period_samples("2020-03-02")
+                   + _tc_period_samples("2024-05-01", a_ret=0.5, b_ret=2.0))
+        result = bpeg.evaluate_h_trend_contradiction(samples)
+        self.assertEqual(result["verdict"], "FAIL")
+        self.assertFalse(
+            result["periods"]["oos"]["checks"]["a_total_pnl_negative"])
+
+    def test_uso_trigger_case_excluded(self):
+        samples = (_tc_period_samples("2020-03-02")
+                   + _tc_period_samples("2024-05-01")
+                   + [_tc_sample("2026-12-15", True, -9.0, True,
+                                 ticker="US.USO")])
+        result = bpeg.evaluate_h_trend_contradiction(samples)
+        self.assertEqual(result["skipped"]["excluded_case"], 1)
+
+    def test_non_eligible_and_out_of_period_skipped(self):
+        samples = [
+            _tc_sample("2020-03-02", True, -5.0, True, stop_ref=70.0),
+            _tc_sample("2020-03-02", True, -5.0, True, chase_count=2),
+            _tc_sample("2017-06-01", True, -5.0, True),
+            {**_tc_sample("2020-03-02", True, -5.0, True), "market": {}},
+        ]
+        result = bpeg.evaluate_h_trend_contradiction(samples)
+        self.assertEqual(result["skipped"]["not_probe_eligible"], 2)
+        self.assertEqual(result["skipped"]["out_of_period"], 1)
+        self.assertEqual(result["skipped"]["missing_trend_fields"], 1)
+        self.assertEqual(result["periods"]["train"]["A"]["n"], 0)
+        self.assertEqual(result["verdict"], "FAIL")
+
+    def test_empty_samples_fail(self):
+        result = bpeg.evaluate_h_trend_contradiction([])
+        self.assertEqual(result["verdict"], "FAIL")
+
+
+class TrendContradictionPhaseOneNoLiveChangeTests(unittest.TestCase):
+    """第一阶段不得改变下单行为: trend=down & ma_stack=bear 仍照常开试探仓."""
+
+    def test_sim_active_probe_unchanged_for_trend_contradiction(self):
+        import claude_gate
+        decision = {"action": "BUY", "stop_ref": 90.0, "reason": "rule"}
+        market = {"price": 100.0, "trend": "down", "ma_stack": "bear"}
+        with patch.object(claude_gate, "is_sim_active_trading", return_value=True), \
+             patch.object(claude_gate, "extended_chase_signals", return_value=[]):
+            out = claude_gate._sim_active_probe(
+                decision, market, {"status": "HOLD", "reason": "veto"})
+        self.assertIsNotNone(out)
+        self.assertEqual(out["action"], "WATCH_BUY_PROBE")
+
+
 if __name__ == "__main__":
     raise SystemExit(
         "Run the suite from agents/: python -m unittest discover -s tests -t . "
