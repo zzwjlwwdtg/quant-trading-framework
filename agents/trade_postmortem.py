@@ -125,9 +125,22 @@ def news_from_cache(ticker: str, t: datetime, cache_dir: Path = SIGNALS / "news_
             if it.get("event_type") == "NOISE":
                 continue
             if bare in aff or any(a in aff for a in ("SPY", "QQQ")) or not aff:
+                # EVO-20261217-2: 缓存条目带相关度层级 (只读标注)
+                if bare in aff:
+                    src, tier = bare, "direct"
+                else:
+                    # 命中代理标的 -> proxy; 其余 (SPY/QQQ/无标注) -> market
+                    tiers = news_symbol_tiers(ticker)
+                    hit = next((a for a in aff if tiers.get(a) == "proxy"), None)
+                    if hit:
+                        src, tier = hit, "proxy"
+                    else:
+                        src = next((a for a in aff if a in ("SPY", "QQQ")), "")
+                        tier = "market"
                 out.append({"time_jst": ts.strftime("%m-%d %H:%M"), "type": it.get("event_type"),
                             "direction": it.get("direction"), "magnitude": it.get("magnitude"),
-                            "evidence": it.get("verbatim_evidence"), "source": d.get("source")})
+                            "evidence": it.get("verbatim_evidence"), "source": d.get("source"),
+                            "source_symbol": src, "relevance_tier": tier})
     return out[:20]
 
 
@@ -144,12 +157,51 @@ def news_symbols(ticker: str) -> list[str]:
     return list(dict.fromkeys(syms))
 
 
+def news_symbol_tiers(ticker: str) -> dict[str, str]:
+    """EVO-20261217-2: 新闻来源代码 -> 相关度层级 (direct / proxy / market).
+
+    标的本身 = direct; POSITION_PROXY_MAP 里的代理 = proxy; QQQ/SPY = market.
+    同一代码多重身份时取最直接的一层 (标的本身为 QQQ/SPY 时仍是 direct).
+    """
+    bare = ticker.replace("US.", "")
+    tiers: dict[str, str] = {bare: "direct"}
+    try:
+        from option_flow import POSITION_PROXY_MAP
+        for p in POSITION_PROXY_MAP.get(bare, []):
+            tiers.setdefault(p["source"], "proxy")
+    except Exception:
+        pass
+    for m in ("QQQ", "SPY"):
+        tiers.setdefault(m, "market")
+    return tiers
+
+
+def count_news_direct(news: list[dict]) -> int:
+    """EVO-20261217-2: direct 层新闻条数 (只读诊断)."""
+    return sum(1 for n in news or [] if n.get("relevance_tier") == "direct")
+
+
+def summarize_news_direct(records: list[dict]) -> dict:
+    """EVO-20261217-2: 周报聚合 — direct=0 的复盘数量, 及其中裁决为'难判断'的比例."""
+    recs = [r for r in records or [] if isinstance(r, dict) and r.get("news_direct_count") is not None]
+    zero = [r for r in recs if r.get("news_direct_count") == 0]
+
+    def hard(r):
+        return ((r.get("analysis") or {}).get("hindsight") or {}).get("verdict") == "难判断"
+
+    zero_hard = sum(1 for r in zero if hard(r))
+    return {"proposal": "EVO-20261217-2", "read_only": True,
+            "reviews": len(recs), "direct_zero": len(zero), "direct_zero_hard": zero_hard,
+            "direct_zero_hard_ratio": round(zero_hard / len(zero), 4) if zero else None}
+
+
 def news_from_rss(ticker: str, t: datetime) -> list[dict]:
     try:
         from news_analyzer import fetch_yahoo_rss
     except Exception:
         return []
     out = []
+    tiers = news_symbol_tiers(ticker)
     for sym in news_symbols(ticker):
         try:
             items = fetch_yahoo_rss(sym)
@@ -162,12 +214,17 @@ def news_from_rss(ticker: str, t: datetime) -> list[dict]:
                 continue
             if t - timedelta(hours=24) <= pub <= t + timedelta(hours=2):
                 out.append({"time_utc": pub.astimezone(timezone.utc).strftime("%m-%d %H:%M"),
-                            "symbol": sym, "title": it.get("title")})
-    seen, uniq = set(), []
+                            "symbol": sym, "title": it.get("title"),
+                            "source_symbol": sym,                       # EVO-20261217-2
+                            "relevance_tier": tiers.get(sym, "market")})
+    # 去重时同标题保留最直接的一层 (direct > proxy > market)
+    _rank = {"direct": 0, "proxy": 1, "market": 2}
+    best: dict = {}
     for n in out:
-        if n["title"] not in seen:
-            seen.add(n["title"]); uniq.append(n)
-    return uniq[:25]
+        cur = best.get(n["title"])
+        if cur is None or _rank.get(n["relevance_tier"], 3) < _rank.get(cur["relevance_tier"], 3):
+            best[n["title"]] = n
+    return list(best.values())[:25]
 
 
 def label_closes(rows: list[dict], sell_date_et: str) -> list[dict]:
@@ -794,6 +851,15 @@ def build_prompt(sell: dict, excerpt: list[str], news: list[dict], after_log: li
             f"   · {_by_cat['price_description_only']} 条仅价格描述: 无新增催化剂")
     _ev_lines.append("   · 候选结构化新闻均 entered_decision=False, 不得写为系统触发原因")
     _ev_text = "\n".join(_ev_lines)
+    # EVO-20261217-2: 新闻按相关度分层 (缺 tier 的旧条目按 market 处理, 不抬升为 direct)
+    _news_tier_text = {}
+    for _tier in ("direct", "proxy", "market"):
+        _items = [n for n in news or [] if (n.get("relevance_tier") or "market") == _tier]
+        _news_tier_text[_tier] = json.dumps(_items, ensure_ascii=False, indent=0) if _items else "(无)"
+    _n_direct = count_news_direct(news)
+    _direct_rule = ("本笔 direct 层有新闻, 消息面结论须引用其原文." if _n_direct else
+                    "本笔 direct 层为空: 消息面必须写“无个股直接消息，消息面不作归因”, "
+                    "5 条理由里不得出现引用 proxy/market 新闻作为原因的“消息面”条目.")
     # EVO-20261115-1: 事件→资产历史 T+1 方向 banner
     _banners = event_direction_banners(news_structured, sell.get("ticker", ""))
     if _banners:
@@ -819,8 +885,13 @@ def build_prompt(sell: dict, excerpt: list[str], news: list[dict], after_log: li
 ## 当时 log 摘录 (日本时间, 卖出前 {BEFORE_H} 小时 ~ 后 {AFTER_H} 小时)
 {chr(10).join(excerpt) or '(无)'}
 
-## 当时新闻
-{json.dumps(news, ensure_ascii=False, indent=0) or '(无)'}
+## 当时新闻 (EVO-20261217-2: 按相关度分三层)
+### direct (标的本身的新闻, 共 {_n_direct} 条)
+{_news_tier_text['direct']}
+### proxy (代理标的/板块新闻, 不能当作 {_bare} 的直接原因)
+{_news_tier_text['proxy']}
+### market (大盘 QQQ/SPY 新闻, 只是背景)
+{_news_tier_text['market']}
 
 ## 事后 (只用于"事后走势"一栏, 不得当作当时的卖出理由)
 日收盘 (D-1 = 卖出前一天, D0 = 卖出当天, D+1 = 之后一天): {json.dumps(after_closes, ensure_ascii=False)}
@@ -840,6 +911,8 @@ def build_prompt(sell: dict, excerpt: list[str], news: list[dict], after_log: li
    必须区分统计反弹与含报价、费用、再入场成本的可执行卖出改进；不得据此建议放松或暂停止损。
 8. 证据等级约束 (EVO-20261029-2):
 {_ev_text}
+9. 消息面结论只能引用 direct 层新闻; proxy/market 层只能作背景并注明其层级, 不得写成 {_bare} 的卖出原因.
+   {_direct_rule}
 只输出 JSON, 不要任何其他文字:
 {{"context": {{"technical": "...", "news": "..."}},
  "reasons": [{{"type": "技术面|消息面", "reason": "...", "evidence": "..."}}],
@@ -1292,6 +1365,7 @@ def review_one(sell: dict, *, ai=None, live_fetch: bool = True,
             "ok": parsed is not None, "analysis": parsed,
             "evidence_gaps": classify_evidence_gaps(parsed.get("limitations", [])) if parsed else [],
             "material": {"excerpt_lines": len(excerpt), "news_items": len(news), "after_closes": after_closes},
+            "news_direct_count": count_news_direct(news),                     # EVO-20261217-2
             "news_structured": news_structured,
             "news_evidence_summary": news_evidence_summary(news_structured),  # EVO-20261029-2
             "event_direction_banner": banners,                                # EVO-20261115-1
