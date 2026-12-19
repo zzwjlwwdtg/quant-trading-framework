@@ -1,0 +1,239 @@
+{
+  "cache_schema": 1,
+  "source_stock": "NVDA",
+  "state": "ready",
+  "analyst_consensus": {
+    "n_analysts": 58,
+    "recommendation": "buy",
+    "current_price": 141.22,
+    "forward_eps": 16.62,
+    "trailing_eps": 9.54,
+    "eps_growth_pct": 74.2,
+    "forward_pe": 8.5,
+    "trailing_pe": 14.8,
+    "target_mean": 231.21,
+    "target_high": 350.0,
+    "target_low": 135.0,
+    "target_upside_pct": 63.7,
+    "revenue_growth_pct": 103.2,
+    "earnings_growth_pct": 107.7,
+    "next_earnings": "2027-02-25",
+    "implied_pe_hold": 246.06,
+    "implied_pe_hold_upside": 74.2,
+    "peg_fair_price": 1233.38,
+    "peg_ratio": 0.11,
+    "hist_pe_median": null,
+    "hist_pe_p25": null,
+    "hist_pe_p75": null,
+    "hist_pe_n_days": null,
+    "implied_hist_median": null,
+    "implied_hist_p25": null,
+    "implied_hist_p75": null,
+    "implied_hist_upside": null,
+    "peer_pe_median": 23.71,
+    "peer_pe_n_peers": 4,
+    "peer_pe_details": [
+      {
+        "ticker": "AMD",
+        "pe": 29.07
+      },
+      {
+        "ticker": "INTC",
+        "pe": 32.78
+      },
+      {
+        "ticker": "AVGO",
+        "pe": 12.74
+      },
+      {
+        "ticker": "GOOGL",
+        "pe": 18.35
+      }
+    ],
+    "peer_pe_skipped": {},
+    "implied_peer_median": 394.12,
+    "implied_peer_upside": 179.1,
+    "source": "yfinance analyst aggregation",
+    "forward_estimates": {
+      "earnings": {
+        "0q": {
+          "avg": 2.8671,
+          "low": 2.54,
+          "high": 3.11,
+          "yearAgoEps": 1.62,
+          "numberOfAnalysts": 43.0,
+          "growth": 0.7698
+        },
+        "+1q": {
+          "avg": 3.2998,
+          "low": 2.76,
+          "high": 3.63,
+          "yearAgoEps": 1.87,
+          "numberOfAnalysts": 40.0,
+          "growth": 0.7646
+        },
+        "0y": {
+          "avg": 9.6492,
+          "low": 9.31,
+          "high": 10.1,
+          "yearAgoEps": 4.77,
+          "numberOfAnalysts": 53.0,
+          "growth": 1.0229
+        },
+        "+1y": {
+          "avg": 16.6224,
+          "low": 12.27,
+          "high": 18.785,
+          "yearAgoEps": 9.6492,
+          "numberOfAnalysts": 56.0,
+          "growth": 0.7227
+        }
+      },
+      "revenue": {
+        "0q": {
+          "avg": 130265250480.0,
+          "low": 116668000000.0,
+          "high": 138004000000.0,
+          "yearAgoRevenue": 68127000000.0,
+          "numberOfAnalysts": 42.0,
+          "growth": 0.9121
+        },
+        "+1q": {
+          "avg": 147278001170.0,
+          "low": 129288000000.0,
+          "high": 161673000000.0,
+          "yearAgoRevenue": 81615000000.0,
+          "numberOfAnalysts": 38.0,
+          "growth": 0.8045
+        },
+        "0y": {
+          "avg": 423218221840.0,
+          "low": 400640698590.0,
+          "high": 431684000000.0,
+          "yearAgoRevenue": 215938000000.0,
+          "numberOfAnalysts": 56.0,
+          "growth": 0.9599
+        },
+        "+1y": {
+          "avg": 725818778320.0,
+          "low": 546002000000.0,
+          "high": 778471000000.0,
+          "yearAgoRevenue": 423218221840.0,
+          "numberOfAnalysts": 58.0,
+          "growth": 0.715
+        }
+      },
+      "eps_trend": {
+        "0q": {
+          "current": 2.8671,
+          "7daysAgo": 2.8696,
+          "30daysAgo": 2.7613,
+          "60daysAgo": 2.7462,
+          "90daysAgo": 2.7429
+        },
+        "+1q": {
+          "current": 3.2998,
+          "7daysAgo": 3.3038,
+          "30daysAgo": 3.2063,
+          "60daysAgo": 3.2,
+          "90daysAgo": 3.17
+        },
+        "0y": {
+          "current": 9.6492,
+          "7daysAgo": 9.6557,
+          "30daysAgo": 9.3484,
+          "60daysAgo": 9.3124,
+          "90daysAgo": 9.3071
+        },
+        "+1y": {
+          "current": 16.6224,
+          "7daysAgo": 16.6531,
+          "30daysAgo": 15.8351,
+          "60daysAgo": 15.9146,
+          "90daysAgo": 15.6826
+        }
+      },
+      "eps_revisions": {
+        "0q": {
+          "upLast7days": 32.0,
+          "upLast30days": 33.0,
+          "downLast30days": 5.0
+        },
+        "+1q": {
+          "upLast7days": 27.0,
+          "upLast30days": 27.0,
+          "downLast30days": 7.0
+        },
+        "0y": {
+          "upLast7days": 42.0,
+          "upLast30days": 43.0,
+          "downLast30days": 1.0
+        },
+        "+1y": {
+          "upLast7days": 1.0,
+          "upLast30days": 41.0,
+          "downLast30days": 4.0
+        }
+      },
+      "revision_summary": {
+        "period": "+1y",
+        "signal": "upward",
+        "trend_signal": "upward",
+        "breadth_signal": "upward",
+        "eps_current": 16.6224,
+        "eps_30d_ago": 15.8351,
+        "eps_trend_pct_30d": 4.97,
+        "up_30d": 41,
+        "down_30d": 4,
+        "net_30d": 37
+      }
+    }
+  },
+  "pricing": {
+    "classification": "underpriced",
+    "label": "市场预期偏低",
+    "tone": "ok",
+    "confidence": "high",
+    "anchor_count": 3,
+    "anchors": [
+      {
+        "key": "analyst_target",
+        "label": "分析师目标均值",
+        "implied_price": 231.21,
+        "gap_pct": 63.7
+      },
+      {
+        "key": "pe_hold",
+        "label": "前瞻 EPS × 当前估值",
+        "implied_price": 246.06,
+        "gap_pct": 74.2
+      },
+      {
+        "key": "peer_pe",
+        "label": "前瞻 EPS × 同行 PE 中位",
+        "implied_price": 394.12,
+        "gap_pct": 179.1
+      }
+    ],
+    "median_gap_pct": 74.2,
+    "revision_signal": "upward",
+    "required_eps_growth_pct": null,
+    "consensus_eps_growth_pct": 74.2,
+    "growth_cushion_pct": null,
+    "rationale": [
+      "多口径隐含价中位数高于现价 74.2%",
+      "近 30 天 EPS 共识上修"
+    ]
+  },
+  "official_guidance_status": "not_connected",
+  "fetched_at": "2026-12-19T12:33:27.140631+00:00",
+  "source": "yfinance analyst aggregation",
+  "_meta": {
+    "cached_at": "2026-12-19T21:33:27.141632",
+    "age_sec": 21596,
+    "stale": false,
+    "refreshing": false
+  },
+  "ticker": "TQQQ",
+  "is_proxy": true
+}

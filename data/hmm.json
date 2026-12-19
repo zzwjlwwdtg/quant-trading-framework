@@ -1,0 +1,44 @@
+{
+  "exists": true,
+  "label": "volatile_uncertain",
+  "prob": 1.0,
+  "state": 0,
+  "ts": "2026-12-18T23:24:14.555846",
+  "state_probs": {
+    "0": 1.0,
+    "1": 0.0,
+    "2": 0.0,
+    "3": 0.0
+  },
+  "scope": "slow_macro_background",
+  "warning": "慢周期背景，不是当前买入或加仓信号",
+  "trading": {
+    "regime": "neutral",
+    "regime_zh": "日线中性",
+    "base_regime": "neutral",
+    "style": {
+      "style": "mixed",
+      "style_zh": "方向不明",
+      "chop_score": 2,
+      "is_choppy": false,
+      "reason": "10日趋势效率偏低(0.22)；10日涨跌反转5次",
+      "metrics": {
+        "pct_5d": 2.22,
+        "pct_20d": -1.51,
+        "dist_ma20_pct": 0.23,
+        "dist_ma50_pct": -3.2,
+        "efficiency_10": 0.218,
+        "efficiency_20": 0.057,
+        "adx_14": 33.3,
+        "reversal_count_10d": 5,
+        "ma20_crossings_10d": 1,
+        "atr_5_20_ratio": 0.941
+      },
+      "policy_note": "方向不明：按中性环境处理"
+    },
+    "date": "2026-12-18",
+    "expected_date": "2026-12-21",
+    "stale": true,
+    "ts": "2026-12-18T14:24:13.988387+00:00"
+  }
+}

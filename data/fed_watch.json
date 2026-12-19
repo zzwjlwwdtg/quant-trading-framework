@@ -1,0 +1,51 @@
+{
+  "current_target_range": "4.00-4.25",
+  "meetings": [
+    {
+      "date": "2027-01-27",
+      "days_until": 38,
+      "probabilities": {
+        "hike_25": 84,
+        "hold": 16
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "hawkish_lean"
+    }
+  ],
+  "implied_terminal_rate": null,
+  "implied_terminal_date": null,
+  "data_snapshot_date": "2026-12-18",
+  "recent_event_impact": "11 月 CPI 同比 3.7%，核心 2.9%，环比 -0.1%。10 月 PCE 同比 3.8%，核心 3.3%。12/9 FOMC 以 12-0 一致加息 25bp。这些数据对应的加息定价：12/11 约 69-71%，12/15 约 80-83%，12/18 约 84-85%。检索结果里没有 12/19 的 PCE 或 CPI 发布记录。",
+  "commentary": "数据快照日期是 2026-12-18，距今 2 天以内。各来源数值不一致，是二手聚合报道（gate.com、kucoin 等引用 CME FedWatch），不是直接读取 CME 官方页面，所以是近似值。市场定价 2027 年 1 月 FOMC（1/26-27）加息 25bp 的概率约 84-85%，一周内上升约 4.6 个百分点。11 月 CPI 环比为负，但同比 3.7% 仍高，10 月核心 PCE 3.3%，所以加息预期反而走强。累计到 2027 年 3 月加息 50bp 的概率约 50-59%，来自 12/15 之后的读数，各来源口径不同，未列为单次会议概率。我没有找到 2027 年 1 月之后各次会议的逐场概率，也没有找到终点利率，所以 meetings 里只有一场。",
+  "sources": [
+    {
+      "url": "https://www.gate.com/news/detail/federal-reserve-rate-hike-probability-at-827-for-january-2027-cme-fedwatch-26277766",
+      "type": "cme_fedwatch_secondary"
+    },
+    {
+      "url": "https://www.gate.com/news/detail/fed-rate-hike-probability-hits-804-for-january-2027-cme-data-shows-26299899",
+      "type": "cme_fedwatch_secondary"
+    },
+    {
+      "url": "https://marketintellabs.com/research/fed-january-2027-hike-odds",
+      "type": "secondary"
+    },
+    {
+      "url": "https://www.kucoin.com/news/flash/fed-hikes-25-bps-in-jan-2027-at-75-8-probability-before-cpi-release",
+      "type": "secondary"
+    },
+    {
+      "url": "https://finance.yahoo.com/economy/policy/articles/factbox-wall-st-brokerages-expect-122155060.html",
+      "type": "secondary"
+    }
+  ],
+  "confidence": "medium",
+  "source_via": "claude_cli_websearch",
+  "fetched_at": "2026-12-19T16:33:27+00:00",
+  "_meta": {
+    "cached_at": "2026-12-20T01:33:27.837946",
+    "age_sec": 7176,
+    "stale": false,
+    "refreshing": false
+  }
+}

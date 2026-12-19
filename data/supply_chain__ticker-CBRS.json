@@ -1,0 +1,133 @@
+{
+  "ticker": "CBRS",
+  "sector": "AI芯片/AI算力基础设施",
+  "business": "Cerebras 设计晶圆级 AI 处理器（WSE-3），并销售 CS-3 整机系统和 AI 推理云服务，主打超低延迟的大模型推理与训练。",
+  "upstream": [
+    {
+      "name": "台积电",
+      "ticker": "TSM",
+      "note": "WSE 晶圆级芯片的 5nm 晶圆代工，以及跨 die 互连的特殊工艺",
+      "weight": 90,
+      "confidence": "high"
+    },
+    {
+      "name": "台积电先进封装/晶圆级封装配套",
+      "ticker": "TSM",
+      "note": "晶圆级芯片封装、供电与散热的定制集成",
+      "weight": 40,
+      "confidence": "medium"
+    },
+    {
+      "name": "Vertiv",
+      "ticker": "VRT",
+      "note": "CS-3 系统及 Cerebras 数据中心使用的液冷与电力基础设施",
+      "weight": 25,
+      "confidence": "low"
+    },
+    {
+      "name": "Synopsys",
+      "ticker": "SNPS",
+      "note": "EDA 设计工具与 IP",
+      "weight": 20,
+      "confidence": "medium"
+    },
+    {
+      "name": "Cadence Design Systems",
+      "ticker": "CDNS",
+      "note": "EDA 设计与验证工具",
+      "weight": 15,
+      "confidence": "medium"
+    },
+    {
+      "name": "数据中心托管/电力供应商（如 Oklahoma City 等站点运营方）",
+      "ticker": null,
+      "note": "推理云数据中心的托管场地与电力",
+      "weight": 15,
+      "confidence": "low"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "G42（阿联酋）",
+      "ticker": null,
+      "note": "Condor Galaxy 超算集群采购与云服务，历史营收占比最高（2024 年超过 80%）",
+      "weight": 85,
+      "confidence": "high"
+    },
+    {
+      "name": "OpenAI",
+      "ticker": null,
+      "note": "多年期大规模低延迟推理算力合约（2026 年初公布，金额超过 100 亿美元）",
+      "weight": 70,
+      "confidence": "medium"
+    },
+    {
+      "name": "Meta Platforms",
+      "ticker": "META",
+      "note": "Llama API 推理加速合作",
+      "weight": 25,
+      "confidence": "medium"
+    },
+    {
+      "name": "Mohamed bin Zayed 人工智能大学（MBZUAI）",
+      "ticker": null,
+      "note": "与 G42 关联的 AI 研究机构，采购 CS 系统",
+      "weight": 20,
+      "confidence": "high"
+    },
+    {
+      "name": "Mistral AI / Perplexity 等 AI 应用公司",
+      "ticker": null,
+      "note": "通过 Cerebras 推理云运行低延迟大模型",
+      "weight": 15,
+      "confidence": "medium"
+    },
+    {
+      "name": "美国能源部国家实验室及制药客户（如 GSK、Mayo Clinic）",
+      "ticker": "GSK",
+      "note": "科学计算、药物研发与医疗模型训练",
+      "weight": 10,
+      "confidence": "medium"
+    }
+  ],
+  "peers": [
+    {
+      "name": "英伟达",
+      "ticker": "NVDA",
+      "note": "GPU 训练和推理的绝对主导者，在推理领域也是主要竞争对手（已获得 Groq 的技术授权）",
+      "confidence": "high"
+    },
+    {
+      "name": "AMD",
+      "ticker": "AMD",
+      "note": "MI300/MI400 系列数据中心 GPU，争夺 AI 加速器份额",
+      "confidence": "high"
+    },
+    {
+      "name": "博通",
+      "ticker": "AVGO",
+      "note": "为超大规模云厂商定制 AI ASIC（如 TPU、OpenAI 自研芯片），与 Cerebras 争夺同一批客户",
+      "confidence": "medium"
+    },
+    {
+      "name": "SambaNova Systems",
+      "ticker": null,
+      "note": "非 GPU 架构的 AI 推理/训练系统，与 Cerebras 直接竞争",
+      "confidence": "medium"
+    },
+    {
+      "name": "Groq",
+      "ticker": null,
+      "note": "基于 LPU 的低延迟推理芯片和推理云服务",
+      "confidence": "medium"
+    }
+  ],
+  "generated_at": "2026-12-14T07:33:42.190138+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-14T16:33:42.208669",
+    "age_sec": 471581,
+    "stale": false,
+    "refreshing": false
+  }
+}

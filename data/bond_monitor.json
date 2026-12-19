@@ -1,0 +1,517 @@
+{
+  "asof": "2026-12-20T01:33",
+  "yields": {
+    "10y": {
+      "value": 4.979,
+      "chg_1d_bps": 0.8,
+      "chg_5d_bps": 9.6,
+      "chg_20d_bps": -7.3,
+      "z_score_20d": 0.15,
+      "history": [
+        4.979,
+        4.971,
+        4.895,
+        4.839,
+        4.859,
+        4.883,
+        4.929,
+        4.937,
+        5.004,
+        5.004,
+        5.022,
+        5.076,
+        5.076,
+        5.054,
+        4.923,
+        4.936,
+        4.848,
+        4.904,
+        4.918,
+        4.912
+      ],
+      "asof": "2026-12-18",
+      "name": "10Y 国债名义",
+      "source": "yfinance ^TNX"
+    },
+    "5y": {
+      "value": 4.818,
+      "chg_1d_bps": 1.3,
+      "chg_5d_bps": 8.4,
+      "chg_20d_bps": -4.8,
+      "z_score_20d": 0.24,
+      "history": [
+        4.818,
+        4.805,
+        4.725,
+        4.673,
+        4.705,
+        4.734,
+        4.775,
+        4.778,
+        4.848,
+        4.837,
+        4.859,
+        4.923,
+        4.919,
+        4.887,
+        4.756,
+        4.746,
+        4.66,
+        4.712,
+        4.728,
+        4.701
+      ],
+      "asof": "2026-12-18",
+      "name": "5Y 国债",
+      "source": "yfinance ^FVX"
+    },
+    "30y": {
+      "value": 5.372,
+      "chg_1d_bps": 0.8,
+      "chg_5d_bps": 10.5,
+      "chg_20d_bps": -2.9,
+      "z_score_20d": 0.17,
+      "history": [
+        5.372,
+        5.364,
+        5.298,
+        5.243,
+        5.242,
+        5.267,
+        5.303,
+        5.312,
+        5.367,
+        5.366,
+        5.378,
+        5.418,
+        5.425,
+        5.415,
+        5.301,
+        5.325,
+        5.235,
+        5.292,
+        5.294,
+        5.303
+      ],
+      "asof": "2026-12-18",
+      "name": "30Y 国债",
+      "source": "yfinance ^TYX"
+    },
+    "3m": {
+      "value": 4.29,
+      "chg_1d_bps": 1.0,
+      "chg_5d_bps": 4.5,
+      "chg_20d_bps": 14.3,
+      "z_score_20d": 0.63,
+      "history": [
+        4.29,
+        4.28,
+        4.275,
+        4.272,
+        4.263,
+        4.245,
+        4.24,
+        4.243,
+        4.247,
+        4.232,
+        4.218,
+        4.213,
+        4.215,
+        4.207,
+        4.147,
+        4.153,
+        4.155,
+        4.168,
+        4.147,
+        4.122
+      ],
+      "asof": "2026-12-18",
+      "name": "3M 短端",
+      "source": "yfinance ^IRX"
+    },
+    "2y": {
+      "value": 4.81,
+      "chg_1d_bps": 10.0,
+      "chg_5d_bps": 3.0,
+      "chg_20d_bps": 1.0,
+      "z_score_20d": 1.71,
+      "history": [
+        4.81,
+        4.71,
+        4.67,
+        4.72,
+        4.74,
+        4.78,
+        4.78,
+        4.83,
+        4.79,
+        4.79,
+        4.86,
+        4.86,
+        4.84,
+        4.74,
+        4.69,
+        4.61,
+        4.63,
+        4.63,
+        4.63,
+        4.76
+      ],
+      "asof": "2026-12-17",
+      "name": "2Y 国债",
+      "source": "FRED DGS2"
+    },
+    "tips_10y": {
+      "value": 2.86,
+      "chg_1d_bps": 5.0,
+      "chg_5d_bps": 6.0,
+      "chg_20d_bps": -2.0,
+      "z_score_20d": 1.01,
+      "history": [
+        2.86,
+        2.81,
+        2.77,
+        2.78,
+        2.79,
+        2.8,
+        2.81,
+        2.88,
+        2.89,
+        2.9,
+        2.95,
+        2.91,
+        2.88,
+        2.78,
+        2.79,
+        2.73,
+        2.79,
+        2.79,
+        2.77,
+        2.88
+      ],
+      "asof": "2026-12-17",
+      "name": "10Y TIPS 实际利率",
+      "source": "FRED DFII10"
+    }
+  },
+  "spreads": {
+    "2s10s": {
+      "value": 0.17,
+      "chg_20d_bps": -12.0,
+      "regime": "曲线平坦",
+      "asof": "2026-12-18"
+    }
+  },
+  "gld_correlation": {
+    "vs_10y": -0.013,
+    "vs_tips_10y": -0.02,
+    "regime": "weak_hedge",
+    "reason": "相关性 -0.02，对冲关系变弱"
+  },
+  "anomalies": [],
+  "warnings": [
+    {
+      "level": "warn",
+      "msg": "10Y 4.98% 限制性利率 (>4.5%)",
+      "key": "10y_restrictive"
+    },
+    {
+      "level": "bad",
+      "msg": "实际利率 2.86% 极端高位",
+      "key": "tips_extreme"
+    },
+    {
+      "level": "warn",
+      "msg": "30Y 5.37% 长端偏高 (>5%, 长久期折现率压力)",
+      "key": "30y_high"
+    },
+    {
+      "level": "info",
+      "msg": "2s10s 17bps 刚脱离倒挂 (历史衰退临界期)",
+      "key": "curve_un_inverting"
+    },
+    {
+      "level": "warn",
+      "msg": "GLD/TIPS 对冲失效 (相关性 -0.02) — 通胀/流动性 regime 改变",
+      "key": "hedge_broken"
+    },
+    {
+      "level": "warn",
+      "msg": "ERP 1.66% 股权风险溢价压缩到危险区 (SPX 尾随 EPS yield 4.52% − TIPS 2.86%，1985+ 仅 1987/2000/2007 出现过)",
+      "key": "erp_low"
+    },
+    {
+      "level": "warn",
+      "msg": "RRP 0.5Bn 见底 (无短端流动性缓冲)",
+      "key": "rrp_drained"
+    },
+    {
+      "level": "info",
+      "msg": "银行准备金 11.3% (< 12% 中性偏紧)",
+      "key": "reserves_neutral"
+    },
+    {
+      "level": "warn",
+      "msg": "SOFR-IORB +2.0bps 短端流动性收紧 (SOFR 超越 IORB 地板)",
+      "key": "sofr_iorb_warn"
+    },
+    {
+      "level": "bad",
+      "msg": "USDJPY 161.5 已破 160 = JP MoF 真实干预阈值 (2024-05 干预 ¥9.8T)",
+      "key": "jpy_intervention_risk"
+    },
+    {
+      "level": "warn",
+      "msg": "BIS CIP: 对冲后 UST 相对 JGB 优势仅 +0.0pp (< 0.3pp 警戒)",
+      "key": "cip_narrowing"
+    },
+    {
+      "level": "bad",
+      "msg": "KBE/SPY 20d -11.52% 银行严重跑输 (>-10% = SVB/2008 级危机前情)",
+      "key": "bank_stress_extreme"
+    },
+    {
+      "level": "warn",
+      "msg": "DXY 106.29 强美元 (>105, EM 股市历史承压)",
+      "key": "dxy_high"
+    },
+    {
+      "level": "warn",
+      "msg": "Fed 逆回购 (RRP) 仅剩 $0.5B (2023 峰值 $2500B, 流动性明显抽干)",
+      "key": "rrp_drained"
+    },
+    {
+      "level": "info",
+      "msg": "CPI YoY +3.73% 通胀高于 Fed 目标 2%",
+      "key": "cpi_above_target"
+    }
+  ],
+  "macro_context": {
+    "term_spread_30_10_bps": 39.3,
+    "spx_trailing_pe": 22.13,
+    "spx_eps_yield_pct": 4.52,
+    "erp_vs_tips_pct": 1.66,
+    "erp_basis": "trailing",
+    "nfci": {
+      "value": -0.433,
+      "asof": "2026-12-11"
+    },
+    "nfci_12w_delta": 0.075,
+    "rrp_bn": 0.5,
+    "rrp_asof": "2026-12-18",
+    "tga_bn": 849.7,
+    "tga_asof": "2026-12-16",
+    "tga_4w_delta_bn": -52.3,
+    "walcl_tn": 6.75,
+    "walcl_asof": "2026-12-16",
+    "walcl_12w_delta_bn": 7.0,
+    "move_index": 87.0,
+    "move_20d_delta": -9.0,
+    "effr_pct": 4.14,
+    "sofr_effr_spread_bps": 3.0,
+    "bank_reserves_bn": 2996.0,
+    "bank_total_assets_bn": 26406.0,
+    "bank_reserves_pct_of_assets": 11.3,
+    "sofr_pct": 4.17,
+    "iorb_pct": 4.15,
+    "sofr_iorb_spread_bps": 2.0,
+    "usdjpy": 161.5,
+    "usdjpy_20d_pct": 1.12,
+    "usdjpy_20d_delta_pct": 1.12,
+    "usdjpy_60d_high": 162.14,
+    "usdjpy_pullback_from_60d_high_pct": -0.4,
+    "krw_usd": 1347.0,
+    "krw_20d_pct": 0.2,
+    "jgb_10y_pct": 2.64,
+    "jgb_asof": "2026-11-01",
+    "ust_jgb_spread_bps": 233.9,
+    "ust_jgb_spread_6m_delta_bps": 3.0,
+    "ktb_10y_pct": 3.9,
+    "ktb_asof": "2026-11-01",
+    "ust_ktb_spread_bps": 107.9,
+    "hedged_ust_10y_for_jp": 2.66,
+    "hedge_cost_jp": 2.32,
+    "real_yield_gap_us_jp": 1.78,
+    "cpi_jp_yoy_pct": 3.17,
+    "spy_ief_60d_corr": -0.399,
+    "kbe_spy_status": "ok",
+    "kbe_spy_error": null,
+    "kbe_spy_asof": "2026-12-18",
+    "kbe_spy_ratio": 0.07843,
+    "kbe_spy_20d_delta_pct": -11.52,
+    "cdx_ig_bps": 99.0,
+    "cdx_hy_bps": 371.0,
+    "dxy": 106.29,
+    "dxy_pct_20d": 2.3,
+    "dxy_z_60d": 1.99,
+    "asia_indices": {
+      "N225": {
+        "symbol": "^N225",
+        "label": "Nikkei 225 (日)",
+        "close": 60482.35,
+        "chg_1d": 1.2,
+        "chg_5d_pct": 5.07,
+        "asof": "2026-12-18"
+      },
+      "HSI": {
+        "symbol": "^HSI",
+        "label": "Hang Seng (港)",
+        "close": 22006.64,
+        "chg_1d": 0.61,
+        "chg_5d_pct": -0.99,
+        "asof": "2026-12-18"
+      },
+      "SSE": {
+        "symbol": "000001.SS",
+        "label": "Shanghai Composite (沪)",
+        "close": 3619.74,
+        "chg_1d": 0.1,
+        "chg_5d_pct": -0.26,
+        "asof": "2026-12-18"
+      },
+      "SZSE": {
+        "symbol": "399001.SZ",
+        "label": "Shenzhen Composite (深)",
+        "close": 10722.55,
+        "chg_1d": -0.84,
+        "chg_5d_pct": 0.36,
+        "asof": "2026-12-18"
+      },
+      "KOSPI": {
+        "symbol": "^KS11",
+        "label": "KOSPI (韩)",
+        "close": 5150.48,
+        "chg_1d": -0.06,
+        "chg_5d_pct": 1.7,
+        "asof": "2026-12-18"
+      }
+    },
+    "us_futures": {
+      "es_f": {
+        "symbol": "ES=F",
+        "label": "S&P 500 futures",
+        "price": 7215.06,
+        "chg_pct": 0.26
+      },
+      "nq_f": {
+        "symbol": "NQ=F",
+        "label": "Nasdaq futures",
+        "price": 27370.68,
+        "chg_pct": -0.06
+      },
+      "cl_f": {
+        "symbol": "CL=F",
+        "label": "WTI crude futures",
+        "price": 81.25,
+        "chg_pct": -0.32
+      },
+      "gc_f": {
+        "symbol": "GC=F",
+        "label": "Gold futures",
+        "price": 3677.9,
+        "chg_pct": -1.52
+      }
+    },
+    "oil_uso": 136.62,
+    "oil_pct_20d": -1.06,
+    "oil_wti": 81.25,
+    "eem_pct_20d": 1.94,
+    "eem_vs_spx_20d": 0.0,
+    "volume_confirm": {
+      "rates": {
+        "proxy": "TLT",
+        "label": "20+Y 美债",
+        "vol_z_20d": -0.69,
+        "notable": false
+      },
+      "real_rates": {
+        "proxy": "TIP",
+        "label": "TIPS ETF",
+        "vol_z_20d": -1.1,
+        "notable": true
+      },
+      "dxy": {
+        "proxy": "UUP",
+        "label": "美元 ETF",
+        "vol_z_20d": -0.73,
+        "notable": false
+      },
+      "credit_ig": {
+        "proxy": "LQD",
+        "label": "投资级信用 ETF",
+        "vol_z_20d": -1.17,
+        "notable": true
+      },
+      "credit_hy": {
+        "proxy": "HYG",
+        "label": "高收益信用 ETF",
+        "vol_z_20d": 1.53,
+        "notable": true
+      },
+      "vol": {
+        "proxy": "VXX",
+        "label": "VIX 期货 ETF",
+        "vol_z_20d": -0.45,
+        "notable": false
+      },
+      "em": {
+        "proxy": "EEM",
+        "label": "新兴市场 ETF",
+        "vol_z_20d": 0.17,
+        "notable": false
+      },
+      "us_equity": {
+        "proxy": "SPY",
+        "label": "S&P 500 ETF",
+        "vol_z_20d": 1.49,
+        "notable": true
+      },
+      "us_qqq": {
+        "proxy": "QQQ",
+        "label": "Nasdaq 100 ETF",
+        "vol_z_20d": 0.34,
+        "notable": false
+      },
+      "jp_equity": {
+        "proxy": "EWJ",
+        "label": "iShares JP ETF (代 N225)",
+        "vol_z_20d": -0.11,
+        "notable": false
+      },
+      "kr_equity": {
+        "proxy": "EWY",
+        "label": "iShares KR ETF (代 KOSPI)",
+        "vol_z_20d": -0.43,
+        "notable": false
+      },
+      "oil": {
+        "proxy": "USO",
+        "label": "WTI 原油 ETF",
+        "vol_z_20d": -1.11,
+        "notable": true
+      }
+    },
+    "cpi_yoy_pct": 3.73,
+    "cpi_asof": "2026-11-01",
+    "core_cpi_yoy_pct": 2.93,
+    "unemployment_pct": 4.0,
+    "unemployment_asof": "2026-11-01",
+    "stablecoin_total_bn": 239.5,
+    "usdt_bn": 170.1,
+    "usdc_bn": 69.4,
+    "vix": 17.39,
+    "bbi_score": 0.05,
+    "bbi_components": {
+      "vix": -0.1,
+      "ig": -0.89,
+      "hy": -0.42,
+      "erp": 1.34
+    }
+  },
+  "_meta": {
+    "cached_at": "2026-12-20T01:33:18.694318",
+    "age_sec": 7185,
+    "stale": true,
+    "refreshing": true
+  }
+}
