@@ -297,6 +297,70 @@ def post_exit_distributions(tracks: list[dict]) -> list[dict]:
     return result
 
 
+POST_EXIT_LABEL_UP_R = 1.0      # T+10 收盘较卖出价 ≥ +1R → 卖后显著反弹
+POST_EXIT_LABEL_DOWN_R = -0.5   # ≤ -0.5R → 卖后继续下跌
+
+
+def post_exit_label(record: dict, tracks: list[dict]) -> dict:
+    """EVO-20261220-1: T+10 到期后的确定性事后标签 (只读诊断, 不覆盖 hindsight_verdict).
+
+    口径同 post_exit_distributions: 卖出价 → 第 10 个交易日收盘 (tracks[].returns_pct["T+10"], 单位 %)。
+    R = 入场价 - 初始止损价 (每股); r_multiple = (T+10 收盘 - 卖出价) / R。
+    status: complete 已算出标签 | pending T+10 未到或 R 缺失 (不估算) | invalid 成交成本异常。
+    """
+    import math
+
+    def num(value):
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+        return float(value) if ok else None
+
+    out = {"proposal": "EVO-20261220-1", "read_only": True,
+           "label": None, "t10_ret_pct": None, "r_multiple": None, "status": "pending"}
+    cost = record.get("cost")
+    if isinstance(cost, dict) and cost.get("anomalies"):
+        out["status"] = "invalid"      # 与 trailing_stop_measurement 一致: 成本异常不进统计
+        return out
+    oid = str(record.get("order_id") or "")
+    returns = None
+    for track in tracks or []:
+        if isinstance(track, dict) and str(track.get("order_id") or "") == oid:
+            returns = track.get("returns_pct")
+            break
+    t10 = num(returns.get("T+10")) if isinstance(returns, dict) else None
+    sell, entry, stop = (num(record.get(k)) for k in ("price", "entry_price", "initial_stop"))
+    if t10 is None or not sell or sell <= 0 or entry is None or stop is None or entry - stop <= 0:
+        out["reason"] = "t10_not_ready_or_R_unavailable"
+        return out
+    r_multiple = (sell * t10 / 100.0) / (entry - stop)
+    out.update(t10_ret_pct=t10, r_multiple=round(r_multiple, 4), status="complete")
+    # 边界值按浮点误差容忍 (1e-9) 归入显著档
+    if r_multiple >= POST_EXIT_LABEL_UP_R - 1e-9:
+        out["label"] = "卖后显著反弹"
+    elif r_multiple <= POST_EXIT_LABEL_DOWN_R + 1e-9:
+        out["label"] = "卖后继续下跌"
+    else:
+        out["label"] = "中性"
+    return out
+
+
+def post_exit_label_crosstab(rows: list[dict]) -> dict:
+    """AI 结论 (hindsight_verdict) × 事后标签交叉表; 合计必等于 len(rows)。
+
+    rows 每项含 hindsight_verdict 与 post_exit_label (dict)。pending/invalid 以状态计列。
+    """
+    table: dict[str, dict[str, int]] = {}
+    for row in rows:
+        verdict = row.get("hindsight_verdict")
+        if verdict not in ("合理", "不合理", "难判断"):
+            verdict = "unknown"
+        lab = row.get("post_exit_label") or {}
+        col = lab.get("label") if lab.get("status") == "complete" else (lab.get("status") or "pending")
+        table.setdefault(verdict, {})
+        table[verdict][col] = table[verdict].get(col, 0) + 1
+    return {"n": len(rows), "table": table,
+            "total": sum(sum(v.values()) for v in table.values())}
+
+
 def report(trades: list[dict]):
     if not trades:
         print("❌ trade_log.jsonl 无 BUY/SELL 配对（DRY_RUN 过滤后）。")
