@@ -447,8 +447,73 @@ def _bare_ticker(ticker: str) -> str:
     return ticker[3:] if ticker.startswith("US.") else ticker
 
 
-def audit_latest_signal_files(signals_dir: Path, max_age_hours: float = 36.0) -> dict:
+# ── EVO-20261220-2: dormant (长期没更新且不活跃) 文件单列 ─────────────────────
+# 只影响"总状态"的汇总口径; 每个文件自己的 allow_new_risk / issues 原样保留
+# (dormant 标的照样不能开新仓), 不改 order_data_gate, 不放松任何门.
+DORMANT_AGE_HOURS = 72.0
+# trader_state 里出现这些键 = 当前有持仓 / 挂单 / 保护单 / 被隔离, 一律视为活跃.
+_ACTIVE_STATE_KEYS = (
+    "first_entry_utc", "entry_price", "entry_qty",
+    "managed_entry_order_id", "protective_stop_order_id",
+    "quarantined", "pending_corporate_action",
+)
+
+
+def load_active_context(
+    agents_dir: Path,
+    *,
+    now: datetime | None = None,
+    extra_universe=None,
+) -> dict | None:
+    """只读加载"活跃标的"集合: 当日 universe ∪ (持仓/挂单).
+
+    来源: agents/universe_state.json (universe_picker 的落盘, 必须是当日) 和
+    agents/trader_state.json (paper_trader 状态). 任何一份读不到 / 格式不对 /
+    universe 不是当日 → 返回 None, 调用方退回旧行为 (全部计入, 失败偏保守).
+    extra_universe: 核心仓 / 显式交易标的等恒活跃集合; None 时尝试从 paper_trader
+    取 TRADE_ELIGIBLE_TICKERS 与 CORE_TICKERS, 取不到同样返回 None.
+    返回 {"universe": {裸 ticker}, "held": {裸 ticker}}.
+    """
+    agents_dir = Path(agents_dir)
+    now = now or datetime.now(timezone.utc)
+    try:
+        state = json.loads((agents_dir / "trader_state.json").read_text(encoding="utf-8"))
+        uni = json.loads((agents_dir / "universe_state.json").read_text(encoding="utf-8"))
+        if not isinstance(state, dict) or not isinstance(uni, dict):
+            return None
+        if uni.get("date") != now.astimezone(timezone.utc).date().isoformat():
+            return None
+        picks = uni.get("picks")
+        if not isinstance(picks, list):
+            return None
+        universe = {_bare_ticker(str(p["ticker_full"])) for p in picks}
+        held = {
+            _bare_ticker(str(code)) for code, ts in state.items()
+            if isinstance(ts, dict) and any(ts.get(k) for k in _ACTIVE_STATE_KEYS)
+        }
+        if extra_universe is None:
+            from paper_trader import CORE_TICKERS, TRADE_ELIGIBLE_TICKERS
+            extra_universe = set(CORE_TICKERS) | set(TRADE_ELIGIBLE_TICKERS)
+        universe |= {_bare_ticker(str(t)) for t in extra_universe}
+    except Exception:
+        return None
+    return {"universe": universe, "held": held}
+
+
+def audit_latest_signal_files(
+    signals_dir: Path,
+    max_age_hours: float = 36.0,
+    *,
+    dormant_hours: float = DORMANT_AGE_HOURS,
+    active_context: dict | None = None,
+) -> dict:
     """审计 signals/*_latest.json 的新鲜度 / 字段完整度.
+
+    EVO-20261220-2: 不在当日 universe、无持仓/挂单、且 age_hours > dormant_hours
+    的 critical 文件记为 dormant: 不计入顶层 status / critical_files, 单列
+    dormant_files 与 dormant_list; 文件自身 allow_new_risk=False 与 issues 不变.
+    active_context 为 {"universe": set, "held": set} (裸 ticker), 默认从
+    signals_dir 的上级目录只读加载; 读不到则不做 dormant 归类 (全部计入).
 
     EVO-20261014-3 (2026-10-19): retired 符号 (退市 / 长期 404 的 proxy) 的
     stale snapshot 不再计入 critical_files, 单独放到 retired_files, 让
@@ -468,6 +533,9 @@ def audit_latest_signal_files(signals_dir: Path, max_age_hours: float = 36.0) ->
     except Exception:
         retired_set = set()
 
+    if active_context is None:
+        active_context = load_active_context(signals_dir.parent, now=now)
+    dormant_list: list[str] = []
     files: list[dict] = []
     critical = 0
     warning = 0
@@ -550,17 +618,28 @@ def audit_latest_signal_files(signals_dir: Path, max_age_hours: float = 36.0) ->
                 "allow_new_risk": False,
                 "issues": [{"level": "critical", "code": "invalid_json", "message": str(exc)}],
             }
-        if quality["status"] == "critical":
+        age = quality.get("age_hours")
+        if (quality["status"] == "critical" and active_context is not None
+                and isinstance(age, (int, float)) and age > dormant_hours
+                and bare not in active_context["universe"]
+                and bare not in active_context["held"]):
+            # allow_new_risk / issues 原样保留, 只改状态标签并移出总状态汇总.
+            quality = {**quality, "status": "dormant",
+                       "dormant_reason": "not_in_universe_no_position_stale"}
+            dormant_list.append(path.name)
+        elif quality["status"] == "critical":
             critical += 1
         elif quality["status"] == "warning":
             warning += 1
         files.append({"file": path.name, **quality})
     return {
-        "schema_version": 3,
+        "schema_version": 4,
         "generated_at": now.isoformat(),
         "status": "critical" if critical else ("warning" if warning else "ok"),
         "critical_files": critical,
         "warning_files": warning,
+        "dormant_files": len(dormant_list),
+        "dormant_list": dormant_list,
         "retired_files": retired_count,
         "legacy_files": legacy_count,
         "ignored_files": ignored_count,
