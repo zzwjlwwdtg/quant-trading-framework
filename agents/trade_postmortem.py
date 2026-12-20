@@ -1742,7 +1742,41 @@ def replay_trailing_stop_coverage(*, expected: int = 30, **paths) -> dict:
         report["data_quality_groups"] = {
             "proposal": "EVO-20261213-1", "read_only": True,
             "error": f"数据质量分组失败：{type(exc).__name__}"}
+    # EVO-20261220-1: 只读附加事后标签 (T+10 到齐才算; 不改 hindsight_verdict); 失败不影响既有字段
+    try:
+        report["post_exit_label_summary"] = summarize_post_exit_labels(
+            report.get("records") or [], load_review_archive())
+    except Exception as exc:
+        report["post_exit_label_summary"] = {
+            "proposal": "EVO-20261220-1", "read_only": True,
+            "error": f"事后标签失败：{type(exc).__name__}"}
     return report
+
+
+def summarize_post_exit_labels(records: list[dict], archive: list[dict]) -> dict:
+    """EVO-20261220-1: 逐笔 post_exit_label + 与 AI 结论的交叉表 (只读, 不修改入参)."""
+    from _trade_postmortem import post_exit_label, post_exit_label_crosstab
+    by_oid = {str(a.get("order_id")): a for a in archive or [] if isinstance(a, dict)}
+    tracks = []
+    for oid, a in by_oid.items():
+        prof = a.get("anchor_profile")
+        tracks.append({"order_id": oid, "returns_pct":
+                       prof.get("returns_pct") if isinstance(prof, dict) else None})
+    rows = []
+    for rec in records:
+        a = by_oid.get(str(rec.get("order_id")), {})
+        chain = a.get("entry_chain") if isinstance(a.get("entry_chain"), dict) else {}
+        merged = {"order_id": rec.get("order_id"), "cost": rec.get("cost"),
+                  "price": a.get("price"), "entry_price": chain.get("entry_price"),
+                  "initial_stop": chain.get("initial_stop")}
+        rows.append({"order_id": rec.get("order_id"),
+                     "hindsight_verdict": rec.get("hindsight_verdict"),
+                     "post_exit_label": post_exit_label(merged, tracks)})
+    complete = sum(r["post_exit_label"]["status"] == "complete" for r in rows)
+    return {"proposal": "EVO-20261220-1", "read_only": True, "n": len(rows),
+            "complete": complete, "rows": rows,
+            "crosstab": post_exit_label_crosstab(rows),
+            "note": "诊断标签; 不覆盖 hindsight_verdict, 改规则须另立预注册 OOS 提案"}
 
 
 def data_quality_timeline_for(ticker: str, entry_ts, stop_ts, *,
