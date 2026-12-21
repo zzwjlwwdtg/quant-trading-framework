@@ -4230,12 +4230,39 @@ function renderExecutionEvidence(report) {
   </details>`;
 }
 
+// EVO-20261221-1: 机械止损规则实盘成绩单 (只读; 告警只意味着立项查执行/数据, 不改止损参数)
+function renderStopRuleScorecard(anchorEl, s) {
+  let box = $('stop-rule-scorecard');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'stop-rule-scorecard';
+    box.style.cssText = 'font-size:11.5px; line-height:1.5; border:1px solid var(--border); border-radius:6px; padding:6px 8px; margin-bottom:6px';
+    anchorEl.parentNode.insertBefore(box, anchorEl);
+  }
+  if (!s || !s.live) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  const pc = v => v == null ? '—' : (v * 100).toFixed(0) + '%';
+  const pp = v => v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(2) + '%';
+  const l = s.live, b = s.baseline || {};
+  const cls = s.status === 'alert' ? 'bad' : (s.status === 'within_baseline' ? 'ok' : 'warn');
+  const label = {alert: '偏离回测·立项调查', within_baseline: '在回测范围内', insufficient_sample: '样本不足', no_baseline: '缺回测基准'}[s.status] || s.status;
+  const rows = Object.entries(s.buckets || {}).map(([dim, g]) => Object.entries(g).map(([k, v]) =>
+    `${k} n=${v.n} 卖飞${pc(v.fly_rate)} 避损${pc(v.avoid_rate)}`).join(' · ')).filter(Boolean).join('<br>');
+  box.innerHTML = `<b>机械止损实盘成绩单</b> <span class="badge ${cls}">${label}</span>
+    <div>实盘 n=${l.n} · T+10 均值 ${pp(l.mean)} · 中位 ${pp(l.median)} · 胜率 ${pc(l.win_rate)} · 卖飞率(T+10&gt;+3%) ${pc(l.fly_rate)} · 避损率(&lt;−3%) ${pc(l.avoid_rate)}</div>
+    <div style="color:var(--muted)">trail_8 回测基准 n=${b.n ?? '—'} · 中位 ${pp(b.median)} · 卖飞率 ${pc(b.fly_rate)}${s.band ? ` (5–95 分位 ${pc(s.band.p05)}–${pc(s.band.p95)})` : ''}</div>
+    ${s.summary ? `<div>${s.summary}</div>` : ''}
+    ${s.investigation_task ? `<div class="bad">调查任务：${s.investigation_task}</div>` : ''}
+    ${rows ? `<details><summary style="cursor:pointer;color:var(--muted)">分桶（锚点 / 杠杆 / 数据质量）</summary><small>${rows}</small></details>` : ''}`;
+}
+
 // 卖出复盘 (2026-10-08): 每笔卖出 5 条理由 + 3 条局限性, 可展开
 async function loadPostmortem() {
   const d = await fetchJson('/api/postmortem');
   renderExecutionEvidence(d && d.execution_evidence_report);
   const el = $('postmortem');
   if (!el) return;
+  renderStopRuleScorecard(el, d && d.stop_rule_scorecard);
   if (!d || !d.exists || !(d.reviews || []).length) {
     el.innerHTML = '<small style="color:var(--muted)">还没有复盘。每天美股收盘后自动生成。</small>';
     return;

@@ -1429,6 +1429,13 @@ def api_postmortem() -> dict:
     try:
         d = json.loads(path.read_text(encoding="utf-8"))
         d["exists"] = True
+        # EVO-20261221-1: 机械止损实盘成绩单 (只读; latest.json 里没有时即时只读计算, 不落盘)
+        if not isinstance(d.get("stop_rule_scorecard"), dict):
+            try:
+                from trade_postmortem import build_stop_rule_scorecard
+                d["stop_rule_scorecard"] = build_stop_rule_scorecard()
+            except Exception as exc:  # noqa: BLE001
+                d["stop_rule_scorecard"] = {"status": "error", "error": type(exc).__name__}
         return d
     except Exception as e:  # noqa: BLE001
         return {"exists": False, "error": str(e), "reviews": []}
