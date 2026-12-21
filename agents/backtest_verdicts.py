@@ -245,3 +245,155 @@ def update_live_followup(name: str, live_followup: dict) -> Path:
     existing["live_followup"] = live_followup
     atomic_write_json(p, existing)
     return p
+
+
+# ─────────────────────────────────────────────────────────────────────────
+#  EVO-20261221-1: 机械止损规则的实盘成绩单 (只读监控, 不改任何止损参数)
+#  口径写死 (预注册, 运行时不得调整):
+#   卖飞 = 止损后 T+10 收盘高于卖出价 +3%; 避损 = 低于卖出价 -3%
+#   基准 = trail_8 回测里同口径止损后 T+10 样本, 卖飞率取 5%–95% 分位 (固定种子 bootstrap, 抽样量=实盘 n)
+#   n<20 只显示"样本不足"; 告警须同时满足: 实盘卖飞率 > 基准 95 分位 且 实盘中位数 − 基准中位数 > 2pp
+#   告警只生成调查任务 (查执行/数据), 不生成参数修改, 也不能作为放宽止损的依据
+# ─────────────────────────────────────────────────────────────────────────
+STOP_RULE_SCORECARD_NAME = "stop_rule_live_scorecard"
+STOP_RULE_FLY_PCT = 3.0
+STOP_RULE_AVOID_PCT = -3.0
+STOP_RULE_MIN_LIVE_N = 20
+STOP_RULE_MEDIAN_GAP_PP = 2.0
+STOP_RULE_BAND = (0.05, 0.95)
+STOP_RULE_BOOT_N = 2000
+STOP_RULE_BOOT_SEED = 20261221
+STOP_RULE_MIN_BASELINE_N = 20
+
+
+def _finite_floats(values) -> list[float]:
+    import math
+    out = []
+    for v in values or []:
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+            out.append(float(v))
+    return out
+
+
+def _quantile(sorted_vals: list[float], q: float) -> Optional[float]:
+    if not sorted_vals:
+        return None
+    pos = (len(sorted_vals) - 1) * q
+    lo = int(pos)
+    hi = min(lo + 1, len(sorted_vals) - 1)
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (pos - lo)
+
+
+def stop_rule_outcome_stats(t10_returns) -> dict:
+    """一组止损后 T+10 收益(%) → n/均值/中位数/胜率/卖飞率/避损率. 空样本各统计量为 None."""
+    vals = sorted(_finite_floats(t10_returns))
+    n = len(vals)
+    if not n:
+        return {"n": 0, "mean": None, "median": None, "win_rate": None,
+                "fly_rate": None, "avoid_rate": None}
+    return {
+        "n": n,
+        "mean": round(sum(vals) / n, 4),
+        "median": round(_quantile(vals, 0.5), 4),
+        "win_rate": round(sum(v > 0 for v in vals) / n, 4),
+        "fly_rate": round(sum(v > STOP_RULE_FLY_PCT for v in vals) / n, 4),
+        "avoid_rate": round(sum(v < STOP_RULE_AVOID_PCT for v in vals) / n, 4),
+    }
+
+
+def stop_rule_baseline_from_samples(samples) -> dict:
+    """trail_8 回测里止损后 T+10 样本 → 基准 (保留样本供评估时 bootstrap)."""
+    vals = _finite_floats(samples)
+    base = stop_rule_outcome_stats(vals)
+    base["samples"] = [round(v, 4) for v in vals]
+    base["definition"] = (f"卖飞=T+10收盘>卖出价{STOP_RULE_FLY_PCT:+g}%; "
+                          f"避损=T+10收盘<卖出价{STOP_RULE_AVOID_PCT:+g}%")
+    return base
+
+
+def stop_rule_fly_rate_band(baseline_samples, n: int) -> Optional[tuple]:
+    """基准样本按实盘 n 做固定种子 bootstrap, 返回卖飞率 (5%, 95%) 分位; 基准不足返回 None."""
+    import random
+    vals = _finite_floats(baseline_samples)
+    if len(vals) < STOP_RULE_MIN_BASELINE_N or n <= 0:
+        return None
+    flags = [1.0 if v > STOP_RULE_FLY_PCT else 0.0 for v in vals]
+    rng = random.Random(STOP_RULE_BOOT_SEED)
+    rates = sorted(sum(rng.choice(flags) for _ in range(n)) / n for _ in range(STOP_RULE_BOOT_N))
+    return _quantile(rates, STOP_RULE_BAND[0]), _quantile(rates, STOP_RULE_BAND[1])
+
+
+def evaluate_stop_rule_scorecard(live_rows: list, baseline: Optional[dict]) -> dict:
+    """实盘机械止损成绩单 (纯函数, 只读).
+
+    live_rows 每项: {"t10_ret_pct": float, "anchor": str, "leveraged": bool, "dq_group": str}。
+    status: insufficient_sample (n<20) | no_baseline | within_baseline | alert。
+    """
+    rows = [r for r in live_rows or [] if isinstance(r, dict)
+            and _finite_floats([r.get("t10_ret_pct")])]
+    live = stop_rule_outcome_stats([r["t10_ret_pct"] for r in rows])
+    buckets: dict = {}
+    for dim, keyfn in (("anchor", lambda r: str(r.get("anchor") or "unclassified")),
+                       ("leveraged", lambda r: "杠杆ETF" if r.get("leveraged") else "非杠杆"),
+                       ("data_quality", lambda r: str(r.get("dq_group") or "no_record"))):
+        groups: dict = {}
+        for r in rows:
+            groups.setdefault(keyfn(r), []).append(r["t10_ret_pct"])
+        buckets[dim] = {k: stop_rule_outcome_stats(v) for k, v in sorted(groups.items())}
+    out = {"proposal": "EVO-20261221-1", "read_only": True, "live": live, "buckets": buckets,
+           "baseline": {k: v for k, v in (baseline or {}).items() if k != "samples"} or None,
+           "thresholds": {"fly_pct": STOP_RULE_FLY_PCT, "avoid_pct": STOP_RULE_AVOID_PCT,
+                          "min_live_n": STOP_RULE_MIN_LIVE_N,
+                          "median_gap_pp": STOP_RULE_MEDIAN_GAP_PP},
+           "band": None, "alert": False, "investigation_task": None,
+           "note": "只读监控; 结论只能决定『维持』或『立项查执行/数据』, 不得作为放宽止损的依据"}
+    if live["n"] < STOP_RULE_MIN_LIVE_N:
+        out["status"] = "insufficient_sample"
+        out["summary"] = f"样本不足 (n={live['n']}<{STOP_RULE_MIN_LIVE_N})"
+        return out
+    band = stop_rule_fly_rate_band((baseline or {}).get("samples"), live["n"])
+    base_median = (baseline or {}).get("median")
+    if band is None or base_median is None:
+        out["status"] = "no_baseline"
+        out["summary"] = "缺少 trail_8 回测基准 (需先运行 _backtest_stop_distance)"
+        return out
+    out["band"] = {"p05": round(band[0], 4), "p95": round(band[1], 4)}
+    gap = live["median"] - base_median
+    out["median_gap_pp"] = round(gap, 4)
+    over_fly = live["fly_rate"] > band[1]
+    over_gap = gap > STOP_RULE_MEDIAN_GAP_PP
+    if over_fly and over_gap:
+        out["status"] = "alert"
+        out["alert"] = True
+        out["summary"] = (f"偏离回测: 卖飞率 {live['fly_rate']:.1%} > 95分位 {band[1]:.1%}, "
+                          f"中位 T+10 高出基准 {gap:+.2f}pp")
+        out["investigation_task"] = ("调查实盘止损成交偏离/锚点类型/标的结构/数据质量与回测的差异; "
+                                     "不修改止损参数")
+    else:
+        out["status"] = "within_baseline"
+        out["summary"] = (f"在回测范围内: 卖飞率 {live['fly_rate']:.1%} (95分位 {band[1]:.1%}), "
+                          f"中位差 {gap:+.2f}pp")
+    return out
+
+
+def write_stop_rule_baseline(samples, *, extra_params: Optional[dict] = None) -> Path:
+    """把 trail_8 止损后 T+10 样本写成 stop_rule_live_scorecard 的基准 (保留已有 live_followup)."""
+    base = stop_rule_baseline_from_samples(samples)
+    existing = read_verdict(STOP_RULE_SCORECARD_NAME) or {}
+    p = write_verdict(
+        STOP_RULE_SCORECARD_NAME, "inconclusive",
+        conclusion=f"trail_8 回测止损后 T+10 基准 n={base['n']}, 卖飞率={base['fly_rate']}",
+        metrics={"baseline": base},
+        params=dict({"source": "_backtest_stop_distance trail_8", "monitor_only": True},
+                    **(extra_params or {})),
+        next_review_days=30, should_integrate=False,
+        recommendation="只读监控; 不改止损参数")
+    if existing.get("live_followup"):
+        update_live_followup(STOP_RULE_SCORECARD_NAME, existing["live_followup"])
+    return p
+
+
+def read_stop_rule_baseline() -> Optional[dict]:
+    v = read_verdict(STOP_RULE_SCORECARD_NAME)
+    base = ((v or {}).get("metrics") or {}).get("baseline")
+    return base if isinstance(base, dict) else None

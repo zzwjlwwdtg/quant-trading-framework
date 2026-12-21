@@ -1779,6 +1779,50 @@ def summarize_post_exit_labels(records: list[dict], archive: list[dict]) -> dict
             "note": "诊断标签; 不覆盖 hindsight_verdict, 改规则须另立预注册 OOS 提案"}
 
 
+LEVERAGED_ETFS = {"TQQQ", "SOXL", "SQQQ", "SOXS", "MULL", "UPRO", "SPXL", "LABU", "FNGU"}
+
+
+def stop_rule_live_rows(archive: list[dict]) -> list[dict]:
+    """EVO-20261221-1: 从复盘归档取已回填 T+10 的机械止损样本 (TRAILING 止损; 成本异常不计)。
+
+    T+10 取 anchor_profile.returns_pct['T+10'] (卖出价 → 第 10 个交易日收盘, 单位 %), 未到期的不入样本。
+    """
+    rows = []
+    for a in archive or []:
+        if not isinstance(a, dict) or "TRAILING" not in str(a.get("tag") or "").upper():
+            continue
+        prof = a.get("anchor_profile")
+        ret = (prof.get("returns_pct") or {}).get("T+10") if isinstance(prof, dict) else None
+        if not isinstance(ret, (int, float)) or isinstance(ret, bool):
+            continue
+        dq = a.get("data_quality_timeline")
+        tk = str(a.get("ticker") or "").upper().replace("US.", "")
+        rows.append({"order_id": a.get("order_id"), "ticker": tk, "t10_ret_pct": float(ret),
+                     "anchor": (prof.get("label") or "unclassified"),
+                     "leveraged": tk in LEVERAGED_ETFS,
+                     "dq_group": (dq.get("group") if isinstance(dq, dict) else None) or "no_record"})
+    return rows
+
+
+def build_stop_rule_scorecard(archive: list[dict] | None = None, baseline: dict | None = None) -> dict:
+    """EVO-20261221-1: 实盘机械止损成绩单 (只读; 不改止损参数)。baseline 缺省读 backtest_verdicts。"""
+    import backtest_verdicts as bv
+    if baseline is None:
+        baseline = bv.read_stop_rule_baseline()
+    if archive is None:
+        archive = load_review_archive()
+    return bv.evaluate_stop_rule_scorecard(stop_rule_live_rows(archive), baseline)
+
+
+def publish_stop_rule_scorecard(archive: list[dict] | None = None) -> dict:
+    """计算成绩单并把结果写入 verdict 的 live_followup (仅当基准已存在; 否则只返回结果)。"""
+    import backtest_verdicts as bv
+    card = build_stop_rule_scorecard(archive)
+    if bv.read_stop_rule_baseline() is not None:
+        bv.update_live_followup(bv.STOP_RULE_SCORECARD_NAME, dict(card, updated_at=datetime.now(timezone.utc).isoformat()))
+    return card
+
+
 def data_quality_timeline_for(ticker: str, entry_ts, stop_ts, *,
                               history_path: Path | None = None) -> dict:
     """EVO-20261213-1: 单笔止损的数据质量时间线 (只读; 入场时间缺失 → no_record)."""
@@ -2154,6 +2198,12 @@ def run(days: int = LOOKBACK_DAYS, *, ai=None, live_fetch: bool = True,
             "selection_verified": False, "publication_authorized": False,
             "error": f"止损证据读取失败：{type(exc).__name__}",
         }
+    # EVO-20261221-1: 机械止损实盘成绩单 (只读; 失败不影响复盘)
+    try:
+        latest["stop_rule_scorecard"] = publish_stop_rule_scorecard()
+    except Exception as exc:
+        latest["stop_rule_scorecard"] = {"proposal": "EVO-20261221-1", "read_only": True,
+                                         "status": "error", "error": type(exc).__name__}
     LATEST.write_text(json.dumps(latest, ensure_ascii=False, indent=1), encoding="utf-8")
     return latest
 

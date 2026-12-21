@@ -321,6 +321,24 @@ def _evaluate_atr_pass(baseline_metrics, cand_metrics, criteria=PASS_CRITERIA_AT
     return (len(fails) == 0), fails
 
 
+def post_stop_t10_samples(buys, trail8_results):
+    """EVO-20261221-1: trail_8 触发止损后 T+10 收益(%) 样本 (卖出价 → 第 10 个交易日收盘; 同实盘口径).
+
+    buys[i]["bars"] 与 trail8_results[i] 按位置对应; 未触发止损或后续不足 10 根 bar 的不计。
+    """
+    out = []
+    for b, r in zip(buys, trail8_results):
+        if "stop@" not in str(r.get("reason", "")):
+            continue
+        bars = b.get("bars")
+        exit_px = b["price"] * (1 + r["pnl"] / 100.0)
+        j = int(r["exit_day"]) + 10
+        if bars is None or exit_px <= 0 or j >= len(bars):
+            continue
+        out.append(round((float(bars["Close"].iloc[j]) / exit_px - 1) * 100, 4))
+    return out
+
+
 def run():
     print("=" * 100)
     print("Stop 距离敏感性回测 (对实盘 BUY 单重播)")
@@ -447,6 +465,15 @@ def run():
         print("  [verdict] 写入 signals/backtest_verdicts/stop_distance.json")
     except Exception as _e:
         print(f"  [verdict] 写入失败: {_e}")
+
+    # EVO-20261221-1: trail_8 止损后 T+10 基准 → stop_rule_live_scorecard (只读监控, 不改参数)
+    try:
+        from backtest_verdicts import write_stop_rule_baseline
+        t10 = post_stop_t10_samples(valid_buys, results["trail_8"])
+        write_stop_rule_baseline(t10, extra_params={"n_buys": len(valid_buys)})
+        print(f"  [verdict] stop_rule_live_scorecard 基准写入 (止损后 T+10 样本 {len(t10)})")
+    except Exception as _e:
+        print(f"  [verdict] stop_rule 基准写入失败: {_e}")
 
     # 详细看每单在最坏 vs 最好策略下的表现差异
     print()
