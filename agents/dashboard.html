@@ -4323,8 +4323,9 @@ async function loadUsdTheme() {
 const EVO_STATUS_ZH = {proposed: '待批准', approved: '已批准·排队开发', rejected: '已拒绝', developing: '开发中',
   dev_failed: '开发失败', blocked: '护栏拦截', ready_for_review: '待确认上线', merge_approved: '已确认·排队合并',
   merged: '已上线', merge_failed: '合并失败', merge_rejected: '不上线'};
-async function evoAct(id, action) {
-  const note = (action === 'reject' || action === 'reject_merge') ? (prompt('拒绝理由（可空，系统下次提案会参考）') || '') : '';
+async function evoAct(id, action, head = '') {
+  if (action === 'approve_merge' && (!head || !confirm('确认已在对话中批准此版本并登记提交号？\n' + head))) return;
+  const note = action === 'approve_merge' ? head : (action === 'reject' || action === 'reject_merge') ? (prompt('拒绝理由（可空，系统下次提案会参考）') || '') : '';
   const t = await fetchJson('/api/evolution_token');
   const r = await fetchJson(`/api/evolution_action?id=${encodeURIComponent(id)}&action=${action}&token=${encodeURIComponent((t || {}).token || '')}&note=${encodeURIComponent(note)}`);
   if (r && r.ok) loadEvolution(); else alert((r && r.error) || '操作失败');
@@ -4368,7 +4369,8 @@ async function loadEvolution() {
   const owner = !window.STATIC_SNAPSHOT_MODE;
   el.innerHTML = ps.map((p, i) => {
     const st = EVO_STATUS_ZH[p.status] || p.status;
-    const btn = (a, label, cls) => `<button onclick="evoAct('${p.id}','${a}')" style="margin-right:6px; padding:2px 10px; border:1px solid var(--${cls}); color:var(--${cls}); background:transparent; border-radius:3px; cursor:pointer; font-size:11px">${label}</button>`;
+    const head = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(p.candidate?.head) ? p.candidate.head : '';
+    const btn = (a, label, cls) => `<button onclick="evoAct('${p.id}','${a}','${head}')" style="margin-right:6px; padding:2px 10px; border:1px solid var(--${cls}); color:var(--${cls}); background:transparent; border-radius:3px; cursor:pointer; font-size:11px">${label}</button>`;
     const buttons = !owner ? '' : (p.status === 'proposed' ? btn('approve', '批准开发', 'ok') + btn('reject', '拒绝', 'bad')
       : p.status === 'ready_for_review' ? btn('approve_merge', '确认上线', 'ok') + btn('reject_merge', '不上线', 'bad')
       : ['dev_failed', 'blocked', 'merge_failed'].includes(p.status) ? btn('retry', '重新开发', 'warn') : '');
@@ -4385,6 +4387,7 @@ async function loadEvolution() {
         <div><b>检验</b>：${p.test_plan || ''}</div>
         <div><b>风险</b>：${p.risk || ''} · 工作量 ${p.effort || '?'}</div>
         ${rep.changed_files ? `<div style="color:var(--muted)">开发结果：改了 ${rep.changed_files.join(', ')}；测试 ${rep.tests_after} 项，新增失败 ${(rep.new_failures || []).length}${rep.violations ? '；护栏：' + rep.violations.slice(0, 2).join('；') : ''}</div>` : ''}
+        ${owner && head ? `<div>候选提交 <code>${head}</code></div>` : ''}
         <div style="margin-top:4px">${buttons}</div>
       </div></details>`;
   }).join('');

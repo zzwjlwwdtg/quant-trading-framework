@@ -1369,6 +1369,27 @@ def api_stop_fail_monitor() -> dict:
         return copy.deepcopy(report)
 
 
+def _public_proposal(p):
+    """Explicit presentation fields only. Review and approval evidence stays local."""
+    result = {k: p[k] for k in ("id", "title", "category", "status", "problem", "logic",
+              "bloomberg_ref", "test_plan", "risk", "effort", "created_at") if k in p and isinstance(p[k], str)}
+    def strings(value):
+        return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+    result["evidence"] = strings(p.get("evidence"))
+    change = p.get("change") or {}
+    result["change"] = {"files": strings(change.get("files")),
+                        "description": change.get("description") if isinstance(change.get("description"), str) else ""}
+    head = (p.get("candidate") or {}).get("head")
+    if isinstance(head, str) and len(head) in (40, 64) and all(c in "0123456789abcdef" for c in head):
+        result["candidate"] = {"head": head}
+    report = p.get("dev_report") or {}
+    if report:
+        result["dev_report"] = {"changed_files": strings(report.get("changed_files")),
+                                "tests_after": report.get("tests_after") if type(report.get("tests_after")) is int else 0,
+                                "new_failures": strings(report.get("new_failures"))}
+    return result
+
+
 def api_evolution() -> dict:
     """系统自我进化 (2026-10-12): 提案列表 + 状态. 公开快照可见 (不含操作口令)."""
     try:
@@ -1379,8 +1400,9 @@ def api_evolution() -> dict:
             summ = json.loads((evolution.EVO_DIR / "last_review_summary.json").read_text(encoding="utf-8"))
         except Exception:
             pass
-        return {"enabled": evolution.enabled(), "proposals": list(reversed(items[-30:])),
-                "review_summary": summ, "weekly_cap": evolution.WEEKLY_PROPOSAL_CAP}
+        return {"enabled": evolution.enabled(), "proposals": [_public_proposal(p) for p in reversed(items[-30:])],
+                "review_summary": {k: summ[k] for k in ("ts", "summary") if isinstance(summ.get(k), str)},
+                "weekly_cap": evolution.WEEKLY_PROPOSAL_CAP}
     except Exception as e:  # noqa: BLE001
         return {"enabled": False, "error": str(e), "proposals": []}
 

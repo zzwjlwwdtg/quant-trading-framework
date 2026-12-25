@@ -28,6 +28,9 @@ _TMP = tempfile.TemporaryDirectory(prefix="fsi-agents-tests-")
 TMP_DIR = Path(_TMP.name)
 
 _REDIRECTS = (
+    ("backtest_verdicts", "_VERDICTS_DIR", "backtest_verdicts"),
+    ("cohort_tracker", "_LEDGER", "position_cohorts.jsonl"),
+    ("cohort_tracker", "_ACTIVE", "position_cohorts_active.json"),
     ("paper_trader", "STATE_PATH", "trader_state.json"),
     ("paper_trader", "TRADE_LOG_PATH", "trade_log.jsonl"),
     ("paper_trader", "EXECUTION_LOG_PATH", "execution_ledger.jsonl"),
