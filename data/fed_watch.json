@@ -1,0 +1,93 @@
+{
+  "current_target_range": "4.00-4.25",
+  "meetings": [
+    {
+      "date": "2027-01-27",
+      "days_until": 32,
+      "probabilities": {
+        "hold": 17,
+        "hike_25": 83
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "hawkish"
+    },
+    {
+      "date": "2027-03-17",
+      "days_until": 81,
+      "probabilities": {
+        "hold": 41,
+        "hike_25": 59
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "hawkish_lean"
+    },
+    {
+      "date": "2027-04-28",
+      "days_until": 123,
+      "probabilities": {
+        "hold": 49,
+        "hike_25": 51
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "neutral_to_hawkish"
+    },
+    {
+      "date": "2027-06-09",
+      "days_until": 165,
+      "probabilities": {
+        "hold": 60,
+        "hike_25": 40
+      },
+      "most_likely": "hold",
+      "consensus_direction": "hawkish_lean"
+    }
+  ],
+  "implied_terminal_rate": null,
+  "implied_terminal_date": null,
+  "data_snapshot_date": "2026-12-23",
+  "recent_event_impact": "12/23 公布 11 月 PCE：headline 3.8% YoY，core 3.4%（10 月 3.3%），为 2023 年以来最高；是否超预期各来源说法不一。未找到可量化该数据对加息概率影响的前后对比，也无法确认 12/23 快照取于数据公布之后。12/4 公布的 11 月 NFP 为 -6K（预期约 +86K），早于 12/9 FOMC 加息 25bp（12-0）。",
+  "commentary": "市场预期 1 月大概率再加息 25bp，3 月略偏向加息，4 月接近五五开，6 月偏向维持；core PCE 升至 3.4% 支持偏鹰判断，尽管 11 月 NFP 为负增长。数据质量警告：(1) 非 CME 官方读数，取自第三方 Globicus 基于 fed funds futures 的推算，且仅来自搜索摘要；网页抓取权限未获批准，未能打开原页面核实。(2) 来源只给出加息概率，hold 是按 100 减加息概率推算的，可能掩盖 cut 或 hike_50 的尾部概率；远月数字是单次会议概率还是累计概率也未核实。(3) 1 月其他读数：Cointribune 转引 CME FedWatch 为 85%，Kalshi/Polymarket 为 87%/88%。(4) 远月分歧大，例如另一来源（FrenzyCap，日期较旧）显示 4 月约 71% 维持。用于交易决策前请在 CME 官网复核。",
+  "sources": [
+    {
+      "url": "https://globicus.com/fed-rate-odds-what-markets-expect/",
+      "type": "third_party_futures_estimate"
+    },
+    {
+      "url": "https://www.cointribune.com/en/fed-markets-price-in-an-85-chance-of-another-rate-hike-in-january",
+      "type": "cme_fedwatch_secondhand"
+    },
+    {
+      "url": "https://www.frenzycap.com/fedwatch",
+      "type": "third_party_futures_estimate"
+    },
+    {
+      "url": "https://trendandticker.com/news/markets/capital-markets/2026-12-23/november-pce-inflation-core-prices-3-4-percent",
+      "type": "pce_release_news"
+    },
+    {
+      "url": "https://stockanalysis.com/news/us-pce-inflation-november-2026/",
+      "type": "pce_release_news"
+    },
+    {
+      "url": "https://invezz.com/news/2026/12/04/us-payrolls-unexpectedly-fall-by-6000-in-november-what-does-it-mean-for-the-fed/",
+      "type": "nfp_release_news"
+    },
+    {
+      "url": "https://www.chase.com/personal/investments/learning-and-insights/article/december-2026-federal-reserve-raises-rates-25-basis-points",
+      "type": "fomc_decision"
+    },
+    {
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm",
+      "type": "fomc_calendar"
+    }
+  ],
+  "confidence": "low",
+  "source_via": "claude_cli_websearch",
+  "fetched_at": "2026-12-26T09:33:58+00:00",
+  "_meta": {
+    "cached_at": "2026-12-26T18:33:58.735398",
+    "age_sec": 35944,
+    "stale": true,
+    "refreshing": true
+  }
+}

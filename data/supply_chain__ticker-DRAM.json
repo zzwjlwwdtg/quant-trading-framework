@@ -1,0 +1,133 @@
+{
+  "ticker": "DRAM",
+  "sector": "半导体存储（主题ETF）",
+  "business": "DRAM 为 Roundhill 存储主题 ETF，集中持有 SK海力士、三星电子、美光等 DRAM/HBM/NAND 存储厂商；以下供应链按其核心持仓（存储原厂）穿透分析",
+  "upstream": [
+    {
+      "name": "泛林集团 Lam Research",
+      "ticker": "LRCX",
+      "note": "刻蚀与沉积设备，用于 DRAM 电容、HBM TSV 及 3D NAND 高深宽比工艺",
+      "weight": 90,
+      "confidence": "high"
+    },
+    {
+      "name": "阿斯麦 ASML",
+      "ticker": "ASML",
+      "note": "EUV/DUV 光刻机，用于先进 DRAM 制程",
+      "weight": 88,
+      "confidence": "medium"
+    },
+    {
+      "name": "应用材料 Applied Materials",
+      "ticker": "AMAT",
+      "note": "沉积、刻蚀、CMP 及先进封装设备",
+      "weight": 82,
+      "confidence": "high"
+    },
+    {
+      "name": "东京电子 Tokyo Electron",
+      "ticker": "8035.T",
+      "note": "涂胶显影、刻蚀、成膜与清洗设备",
+      "weight": 78,
+      "confidence": "medium"
+    },
+    {
+      "name": "台积电 TSMC",
+      "ticker": "TSM",
+      "note": "为部分厂商代工 HBM4 基础裸片，并以 CoWoS 封装整合 HBM",
+      "weight": 60,
+      "confidence": "medium"
+    },
+    {
+      "name": "信越化学 Shin-Etsu Chemical",
+      "ticker": "4063.T",
+      "note": "硅片与光刻胶等关键材料",
+      "weight": 55,
+      "confidence": "medium"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "英伟达 NVIDIA",
+      "ticker": "NVDA",
+      "note": "采购 HBM、GDDR 与 LPDDR，用于 AI GPU 及加速计算平台",
+      "weight": 95,
+      "confidence": "high"
+    },
+    {
+      "name": "微软 Microsoft",
+      "ticker": "MSFT",
+      "note": "采购服务器 DRAM 与企业级 SSD，用于 Azure 及 AI 数据中心",
+      "weight": 75,
+      "confidence": "medium"
+    },
+    {
+      "name": "谷歌 Alphabet",
+      "ticker": "GOOGL",
+      "note": "采购 HBM（经 TPU 供应链）、服务器 DRAM 与 SSD，用于云和 AI 集群",
+      "weight": 74,
+      "confidence": "medium"
+    },
+    {
+      "name": "苹果 Apple",
+      "ticker": "AAPL",
+      "note": "采购 LPDDR 与 NAND，用于 iPhone、Mac 和 iPad",
+      "weight": 68,
+      "confidence": "medium"
+    },
+    {
+      "name": "超威半导体 AMD",
+      "ticker": "AMD",
+      "note": "采购 HBM，用于 Instinct 系列 AI 加速器",
+      "weight": 62,
+      "confidence": "medium"
+    },
+    {
+      "name": "戴尔科技 Dell Technologies",
+      "ticker": "DELL",
+      "note": "采购 DRAM 模组与 SSD，用于服务器和 PC",
+      "weight": 58,
+      "confidence": "medium"
+    }
+  ],
+  "peers": [
+    {
+      "name": "长鑫存储 CXMT",
+      "ticker": null,
+      "note": "中国 DRAM 厂商，在 DDR4/DDR5/LPDDR 领域与核心持仓竞争并追赶 HBM",
+      "confidence": "medium"
+    },
+    {
+      "name": "长江存储 YMTC",
+      "ticker": null,
+      "note": "中国 3D NAND 厂商，与核心持仓的 NAND 业务竞争",
+      "confidence": "medium"
+    },
+    {
+      "name": "南亚科技 Nanya Technology",
+      "ticker": "2408.TW",
+      "note": "标准型与利基型 DRAM 竞争，也可能是该 ETF 的较小持仓",
+      "confidence": "medium"
+    },
+    {
+      "name": "华邦电子 Winbond",
+      "ticker": "2344.TW",
+      "note": "利基型 DRAM 与 NOR Flash 竞争，也可能是该 ETF 的较小持仓",
+      "confidence": "medium"
+    },
+    {
+      "name": "兆易创新 GigaDevice",
+      "ticker": "603986.SS",
+      "note": "利基型 DRAM 与 NOR Flash 竞争",
+      "confidence": "medium"
+    }
+  ],
+  "generated_at": "2026-12-26T13:33:38.734257+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-26T22:33:38.734258",
+    "age_sec": 21580,
+    "stale": false,
+    "refreshing": false
+  }
+}

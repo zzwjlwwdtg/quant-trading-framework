@@ -1,0 +1,133 @@
+{
+  "ticker": "MULL",
+  "sector": "半导体存储（2倍做多美光的杠杆ETF）",
+  "business": "MULL 是 GraniteShares 发行的 2 倍做多美光科技（MU）单日涨跌幅的杠杆 ETF，以下按标的美光分析：美光设计并制造 DRAM、HBM、NAND 及 SSD 存储产品。",
+  "upstream": [
+    {
+      "name": "阿斯麦 ASML",
+      "ticker": "ASML",
+      "note": "提供 EUV/DUV 光刻机，用于先进 DRAM 制程",
+      "weight": 85,
+      "confidence": "medium"
+    },
+    {
+      "name": "应用材料 Applied Materials",
+      "ticker": "AMAT",
+      "note": "提供沉积、刻蚀、CMP 及先进封装设备",
+      "weight": 80,
+      "confidence": "medium"
+    },
+    {
+      "name": "泛林集团 Lam Research",
+      "ticker": "LRCX",
+      "note": "提供存储用高深宽比刻蚀、沉积及 HBM 的 TSV 设备",
+      "weight": 80,
+      "confidence": "medium"
+    },
+    {
+      "name": "东京电子 Tokyo Electron",
+      "ticker": "8035.T",
+      "note": "提供涂胶显影、刻蚀、沉积及清洗设备",
+      "weight": 70,
+      "confidence": "medium"
+    },
+    {
+      "name": "台积电 TSMC",
+      "ticker": "TSM",
+      "note": "合作代工 HBM4E 基础逻辑裸片，并在 CoWoS 封装生态中协作",
+      "weight": 55,
+      "confidence": "medium"
+    },
+    {
+      "name": "信越化学 Shin-Etsu Chemical",
+      "ticker": "4063.T",
+      "note": "提供硅片及光刻胶等半导体材料",
+      "weight": 45,
+      "confidence": "low"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "英伟达 NVIDIA",
+      "ticker": "NVDA",
+      "note": "采购 HBM、LPDDR 及 GDDR，用于 AI GPU 与服务器平台",
+      "weight": 90,
+      "confidence": "medium"
+    },
+    {
+      "name": "微软 Microsoft",
+      "ticker": "MSFT",
+      "note": "采购服务器 DRAM 与数据中心 SSD，用于云和 AI 基础设施",
+      "weight": 65,
+      "confidence": "low"
+    },
+    {
+      "name": "亚马逊 Amazon",
+      "ticker": "AMZN",
+      "note": "采购服务器 DRAM 与 SSD，用于 AWS 数据中心",
+      "weight": 60,
+      "confidence": "low"
+    },
+    {
+      "name": "超威半导体 AMD",
+      "ticker": "AMD",
+      "note": "采购 HBM3E 等高带宽内存，用于 Instinct AI 加速器",
+      "weight": 55,
+      "confidence": "medium"
+    },
+    {
+      "name": "戴尔科技 Dell Technologies",
+      "ticker": "DELL",
+      "note": "采购 DRAM 与 SSD，用于服务器和 PC",
+      "weight": 50,
+      "confidence": "medium"
+    },
+    {
+      "name": "苹果 Apple",
+      "ticker": "AAPL",
+      "note": "采购移动 DRAM 等存储芯片，用于 iPhone 等终端",
+      "weight": 45,
+      "confidence": "medium"
+    }
+  ],
+  "peers": [
+    {
+      "name": "SK海力士 SK hynix",
+      "ticker": null,
+      "note": "HBM 领先厂商，在 DRAM 与 NAND 全面竞争（韩国上市）",
+      "confidence": "high"
+    },
+    {
+      "name": "三星电子 Samsung Electronics",
+      "ticker": null,
+      "note": "在 DRAM、HBM、NAND 全线竞争（韩国上市）",
+      "confidence": "high"
+    },
+    {
+      "name": "铠侠 Kioxia",
+      "ticker": "285A.T",
+      "note": "在 NAND 闪存与 SSD 领域竞争",
+      "confidence": "high"
+    },
+    {
+      "name": "闪迪 SanDisk",
+      "ticker": "SNDK",
+      "note": "在 NAND 闪存、企业级及消费级 SSD 领域竞争",
+      "confidence": "high"
+    },
+    {
+      "name": "长鑫存储 CXMT",
+      "ticker": null,
+      "note": "中国 DRAM 厂商，在 DDR4/DDR5/LPDDR 领域扩产竞争",
+      "confidence": "medium"
+    }
+  ],
+  "generated_at": "2026-12-26T13:33:34.168506+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-26T22:33:34.177178",
+    "age_sec": 21585,
+    "stale": false,
+    "refreshing": false
+  }
+}

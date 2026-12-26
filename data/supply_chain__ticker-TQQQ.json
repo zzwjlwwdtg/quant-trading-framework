@@ -1,0 +1,133 @@
+{
+  "ticker": "TQQQ",
+  "sector": "纳斯达克100三倍杠杆ETF（大型科技股为主）",
+  "business": "ProShares 发行的杠杆 ETF，通过互换和股指期货等追求纳斯达克100指数单日 3 倍回报；以下按 QQQ 主要成分股（英伟达、苹果、微软、亚马逊、Alphabet、博通、Meta、特斯拉等）的整体供应链分析",
+  "upstream": [
+    {
+      "name": "台积电",
+      "ticker": "TSM",
+      "note": "为英伟达、苹果、博通、AMD 等代工先进制程芯片并提供先进封装",
+      "weight": 95,
+      "confidence": "high"
+    },
+    {
+      "name": "SK海力士",
+      "ticker": null,
+      "note": "为英伟达等 AI 加速器供应 HBM，并供应服务器 DRAM（韩国上市）",
+      "weight": 75,
+      "confidence": "medium"
+    },
+    {
+      "name": "鸿海精密（富士康）",
+      "ticker": "2317.TW",
+      "note": "组装苹果 iPhone，并代工 AI 服务器整机与机柜",
+      "weight": 70,
+      "confidence": "medium"
+    },
+    {
+      "name": "阿斯麦",
+      "ticker": "ASML",
+      "note": "提供 EUV/DUV 光刻机，经台积电等晶圆厂间接支撑成分股芯片供应；自身也是纳指100成分股",
+      "weight": 60,
+      "confidence": "medium"
+    },
+    {
+      "name": "美光科技",
+      "ticker": "MU",
+      "note": "供应 HBM、DRAM 和 NAND，用于 AI 服务器与终端设备；自身也是纳指100成分股",
+      "weight": 55,
+      "confidence": "medium"
+    },
+    {
+      "name": "维谛技术",
+      "ticker": "VRT",
+      "note": "为云厂商数据中心提供供电与液冷散热设备",
+      "weight": 35,
+      "confidence": "medium"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "全球个人消费者",
+      "ticker": null,
+      "note": "购买 iPhone、特斯拉汽车、亚马逊电商商品及各类订阅服务",
+      "weight": 90,
+      "confidence": "high"
+    },
+    {
+      "name": "全球企业与政府云客户",
+      "ticker": null,
+      "note": "采购 Azure、AWS、Google Cloud 及 Microsoft 365 等云与软件服务",
+      "weight": 85,
+      "confidence": "high"
+    },
+    {
+      "name": "数字广告主",
+      "ticker": null,
+      "note": "在 Google、YouTube、Meta 和亚马逊平台投放广告",
+      "weight": 75,
+      "confidence": "high"
+    },
+    {
+      "name": "OpenAI",
+      "ticker": null,
+      "note": "大规模采购微软 Azure 等云算力，用于模型训练与推理",
+      "weight": 60,
+      "confidence": "high"
+    },
+    {
+      "name": "甲骨文",
+      "ticker": "ORCL",
+      "note": "采购英伟达等 GPU 建设 OCI AI 云基础设施",
+      "weight": 45,
+      "confidence": "medium"
+    },
+    {
+      "name": "戴尔科技",
+      "ticker": "DELL",
+      "note": "采购英伟达 GPU 集成 AI 服务器，并在 PC 中预装微软 Windows",
+      "weight": 40,
+      "confidence": "medium"
+    }
+  ],
+  "peers": [
+    {
+      "name": "Invesco QQQ Trust",
+      "ticker": "QQQ",
+      "note": "同样追踪纳斯达克100的 1 倍非杠杆 ETF，流动性和规模领先",
+      "confidence": "high"
+    },
+    {
+      "name": "ProShares Ultra QQQ",
+      "ticker": "QLD",
+      "note": "同一发行商的纳斯达克100单日 2 倍做多 ETF，杠杆较低",
+      "confidence": "high"
+    },
+    {
+      "name": "Direxion Daily Technology Bull 3X",
+      "ticker": "TECL",
+      "note": "科技精选行业指数单日 3 倍做多，争夺科技股杠杆资金",
+      "confidence": "high"
+    },
+    {
+      "name": "Direxion Daily Semiconductor Bull 3X",
+      "ticker": "SOXL",
+      "note": "半导体指数单日 3 倍做多，行业更集中、波动更大",
+      "confidence": "high"
+    },
+    {
+      "name": "Direxion Daily S&P 500 Bull 3X",
+      "ticker": "SPXL",
+      "note": "标普500单日 3 倍做多，提供更分散的大盘杠杆敞口",
+      "confidence": "high"
+    }
+  ],
+  "generated_at": "2026-12-26T13:33:35.424039+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-26T22:33:35.424039",
+    "age_sec": 21583,
+    "stale": false,
+    "refreshing": false
+  }
+}

@@ -1,0 +1,240 @@
+{
+  "cache_schema": 1,
+  "source_stock": "MSFT",
+  "state": "ready",
+  "analyst_consensus": {
+    "n_analysts": 54,
+    "recommendation": "strong_buy",
+    "current_price": 466.63,
+    "forward_eps": 24.28,
+    "trailing_eps": 19.17,
+    "eps_growth_pct": 26.6,
+    "forward_pe": 19.22,
+    "trailing_pe": 24.34,
+    "target_mean": 635.32,
+    "target_high": 870.0,
+    "target_low": 440.0,
+    "target_upside_pct": 36.2,
+    "revenue_growth_pct": 18.8,
+    "earnings_growth_pct": 32.3,
+    "next_earnings": "2027-01-28",
+    "implied_pe_hold": 590.91,
+    "implied_pe_hold_upside": 26.6,
+    "peg_fair_price": 645.74,
+    "peg_ratio": 0.72,
+    "hist_pe_median": null,
+    "hist_pe_p25": null,
+    "hist_pe_p75": null,
+    "hist_pe_n_days": null,
+    "implied_hist_median": null,
+    "implied_hist_p25": null,
+    "implied_hist_p75": null,
+    "implied_hist_upside": null,
+    "peer_pe_median": 14.99,
+    "peer_pe_n_peers": 4,
+    "peer_pe_details": [
+      {
+        "ticker": "AMZN",
+        "pe": 25.08
+      },
+      {
+        "ticker": "GOOGL",
+        "pe": 18.94
+      },
+      {
+        "ticker": "ORCL",
+        "pe": 11.04
+      },
+      {
+        "ticker": "CRM",
+        "pe": 9.73
+      }
+    ],
+    "peer_pe_skipped": {},
+    "peer_pe_skipped_labels": {},
+    "implied_peer_median": 363.89,
+    "implied_peer_upside": -22.0,
+    "source": "yfinance analyst aggregation",
+    "forward_estimates": {
+      "earnings": {
+        "0q": {
+          "avg": 4.8509,
+          "low": 4.78,
+          "high": 4.97,
+          "yearAgoEps": 4.14,
+          "numberOfAnalysts": 24.0,
+          "growth": 0.1717
+        },
+        "+1q": {
+          "avg": 4.941,
+          "low": 4.82,
+          "high": 5.19,
+          "yearAgoEps": 4.27,
+          "numberOfAnalysts": 23.0,
+          "growth": 0.1571
+        },
+        "0y": {
+          "avg": 20.0825,
+          "low": 19.55,
+          "high": 21.9,
+          "yearAgoEps": 17.28,
+          "numberOfAnalysts": 33.0,
+          "growth": 0.1622
+        },
+        "+1y": {
+          "avg": 24.2758,
+          "low": 22.9,
+          "high": 26.3,
+          "yearAgoEps": 20.0825,
+          "numberOfAnalysts": 33.0,
+          "growth": 0.2088
+        }
+      },
+      "revenue": {
+        "0q": {
+          "avg": 96665390130.0,
+          "low": 95582000000.0,
+          "high": 97868000000.0,
+          "yearAgoRevenue": 81273000000.0,
+          "numberOfAnalysts": 39.0,
+          "growth": 0.1894
+        },
+        "+1q": {
+          "avg": 99298137380.0,
+          "low": 96312000000.0,
+          "high": 102264000000.0,
+          "yearAgoRevenue": 82886000000.0,
+          "numberOfAnalysts": 37.0,
+          "growth": 0.198
+        },
+        "0y": {
+          "avg": 396087415520.0,
+          "low": 385062000000.0,
+          "high": 403797000000.0,
+          "yearAgoRevenue": 331839000000.0,
+          "numberOfAnalysts": 51.0,
+          "growth": 0.1936
+        },
+        "+1y": {
+          "avg": 478369346810.0,
+          "low": 437636000000.0,
+          "high": 504609000000.0,
+          "yearAgoRevenue": 396087415520.0,
+          "numberOfAnalysts": 54.0,
+          "growth": 0.2077
+        }
+      },
+      "eps_trend": {
+        "0q": {
+          "current": 4.8509,
+          "7daysAgo": 4.8528,
+          "30daysAgo": 4.8557,
+          "60daysAgo": 4.821,
+          "90daysAgo": 4.8216
+        },
+        "+1q": {
+          "current": 4.941,
+          "7daysAgo": 4.941,
+          "30daysAgo": 4.9372,
+          "60daysAgo": 4.8916,
+          "90daysAgo": 4.8896
+        },
+        "0y": {
+          "current": 20.0825,
+          "7daysAgo": 20.0841,
+          "30daysAgo": 20.0856,
+          "60daysAgo": 19.7784,
+          "90daysAgo": 19.7597
+        },
+        "+1y": {
+          "current": 24.2758,
+          "7daysAgo": 24.2636,
+          "30daysAgo": 24.2542,
+          "60daysAgo": 23.7245,
+          "90daysAgo": 23.5927
+        }
+      },
+      "eps_revisions": {
+        "0q": {
+          "upLast7days": 0.0,
+          "upLast30days": 0.0,
+          "downLast30days": 2.0
+        },
+        "+1q": {
+          "upLast7days": 18.0,
+          "upLast30days": 19.0,
+          "downLast30days": 3.0
+        },
+        "0y": {
+          "upLast7days": 1.0,
+          "upLast30days": 3.0,
+          "downLast30days": 2.0
+        },
+        "+1y": {
+          "upLast7days": 2.0,
+          "upLast30days": 25.0,
+          "downLast30days": 3.0
+        }
+      },
+      "revision_summary": {
+        "period": "+1y",
+        "signal": "upward",
+        "trend_signal": "flat",
+        "breadth_signal": "upward",
+        "eps_current": 24.2758,
+        "eps_30d_ago": 24.2542,
+        "eps_trend_pct_30d": 0.09,
+        "up_30d": 25,
+        "down_30d": 3,
+        "net_30d": 22
+      }
+    }
+  },
+  "pricing": {
+    "classification": "underpriced",
+    "label": "市场预期偏低",
+    "tone": "ok",
+    "confidence": "high",
+    "anchor_count": 3,
+    "anchors": [
+      {
+        "key": "analyst_target",
+        "label": "分析师目标均值",
+        "implied_price": 635.32,
+        "gap_pct": 36.2
+      },
+      {
+        "key": "pe_hold",
+        "label": "前瞻 EPS × 当前估值",
+        "implied_price": 590.91,
+        "gap_pct": 26.6
+      },
+      {
+        "key": "peer_pe",
+        "label": "前瞻 EPS × 同行 PE 中位",
+        "implied_price": 363.89,
+        "gap_pct": -22.0
+      }
+    ],
+    "median_gap_pct": 26.6,
+    "revision_signal": "upward",
+    "required_eps_growth_pct": null,
+    "consensus_eps_growth_pct": 26.6,
+    "growth_cushion_pct": null,
+    "rationale": [
+      "多口径隐含价中位数高于现价 26.6%",
+      "近 30 天 EPS 共识上修"
+    ]
+  },
+  "official_guidance_status": "not_connected",
+  "fetched_at": "2026-12-26T11:33:21.389314+00:00",
+  "source": "yfinance analyst aggregation",
+  "_meta": {
+    "cached_at": "2026-12-26T20:33:21.405841",
+    "age_sec": 28798,
+    "stale": true,
+    "refreshing": true
+  },
+  "ticker": "MSFT",
+  "is_proxy": false
+}

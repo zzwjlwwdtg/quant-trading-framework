@@ -1,0 +1,82 @@
+{
+  "ticker": "KIOXIA",
+  "source_stock": "285A.T",
+  "direction": "待核验",
+  "revision_type": "unverified",
+  "magnitude": "不明",
+  "last_update": "2026-10-30",
+  "next_earnings": "2027-01-28",
+  "guidance_note": "未找到公司发布的 2027年3月期通期業績予想：日经 7 月报道称通期予想「非開示」，10 月 30 日公告是否仍不披露，未能查到原文确认。公司给出的是下一季度（2026年10〜12月，非通期）指引：純利益 1兆3,600億円（约为去年同期 15 倍）、売上約 2.5兆円。",
+  "revision_reason": "没有通期指引可比，无法判定上修或下修。仅作季度环比参考：純利益 7〜9月実績約 1兆3,560億円 → 10〜12月予想 1兆3,600億円（约 +0.3%），売上 2兆4,800億円 → 約 2.5兆円（约 +0.8%）；彭博标题称该展望低于市场预期。",
+  "market_reaction": "不明",
+  "confidence": "low",
+  "source_verified": true,
+  "source_status": "claude_cli_websearch",
+  "generated_at": "2026-12-25T05:33:22.868833+00:00",
+  "sources": [
+    {
+      "url": "https://www.nikkei.com/article/DGXZQOUB304NC0Q6A031C2000000/",
+      "type": "news",
+      "title": "決算:キオクシアの10〜12月、純利益15倍の1兆3600億円 配当実施 - 日本経済新聞"
+    },
+    {
+      "url": "https://www.nikkei.com/article/DGXZRST0505265R30C26A7000000/",
+      "type": "news",
+      "title": "キオクシアの26年4〜6月期、純利益46.1倍 通期予想は非開示 - 日本経済新聞"
+    }
+  ],
+  "source_via": "claude_cli_websearch",
+  "analyst_consensus": {
+    "n_analysts": 16,
+    "recommendation": "buy",
+    "current_price": 8863.0,
+    "forward_eps": null,
+    "trailing_eps": 746.24,
+    "eps_growth_pct": null,
+    "forward_pe": null,
+    "trailing_pe": 11.88,
+    "target_mean": 25043.75,
+    "target_high": 52000.0,
+    "target_low": 8300.0,
+    "target_upside_pct": 182.6,
+    "revenue_growth_pct": 453.2,
+    "earnings_growth_pct": 3248.0,
+    "next_earnings": "2027-01-28",
+    "implied_pe_hold": null,
+    "implied_pe_hold_upside": null,
+    "peg_fair_price": null,
+    "peg_ratio": null,
+    "hist_pe_median": null,
+    "hist_pe_p25": null,
+    "hist_pe_p75": null,
+    "hist_pe_n_days": null,
+    "implied_hist_median": null,
+    "implied_hist_p25": null,
+    "implied_hist_p75": null,
+    "implied_hist_upside": null,
+    "peer_pe_median": 6.38,
+    "peer_pe_n_peers": 2,
+    "peer_pe_details": [
+      {
+        "ticker": "MU",
+        "pe": 3.69
+      },
+      {
+        "ticker": "WDC",
+        "pe": 9.06
+      }
+    ],
+    "peer_pe_skipped": {
+      "unsupported": 2
+    },
+    "implied_peer_median": null,
+    "implied_peer_upside": null,
+    "source": "yfinance analyst aggregation"
+  },
+  "_meta": {
+    "cached_at": "2026-12-25T14:33:59.893693",
+    "age_sec": 136760,
+    "stale": false,
+    "refreshing": false
+  }
+}

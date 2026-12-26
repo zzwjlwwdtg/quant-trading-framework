@@ -1,0 +1,232 @@
+{
+  "cache_schema": 1,
+  "source_stock": "MU",
+  "state": "ready",
+  "analyst_consensus": {
+    "n_analysts": 46,
+    "recommendation": "strong_buy",
+    "current_price": 760.19,
+    "forward_eps": 205.74,
+    "trailing_eps": 110.86,
+    "eps_growth_pct": 85.6,
+    "forward_pe": 3.69,
+    "trailing_pe": 6.86,
+    "target_mean": 1287.37,
+    "target_high": 3000.0,
+    "target_low": 361.0,
+    "target_upside_pct": 69.3,
+    "revenue_growth_pct": 366.3,
+    "earnings_growth_pct": 795.4,
+    "next_earnings": "2027-03-25",
+    "implied_pe_hold": 1410.81,
+    "implied_pe_hold_upside": 85.6,
+    "peg_fair_price": 17611.44,
+    "peg_ratio": 0.04,
+    "hist_pe_median": null,
+    "hist_pe_p25": null,
+    "hist_pe_p75": null,
+    "hist_pe_n_days": null,
+    "implied_hist_median": null,
+    "implied_hist_p25": null,
+    "implied_hist_p75": null,
+    "implied_hist_upside": null,
+    "peer_pe_median": 9.06,
+    "peer_pe_n_peers": 1,
+    "peer_pe_details": [
+      {
+        "ticker": "WDC",
+        "pe": 9.06
+      }
+    ],
+    "peer_pe_skipped": {
+      "unsupported": 3
+    },
+    "peer_pe_skipped_labels": {
+      "unsupported": "非美市场符号, 不走 Yahoo"
+    },
+    "implied_peer_median": 1864.01,
+    "implied_peer_upside": 145.2,
+    "source": "yfinance analyst aggregation",
+    "forward_estimates": {
+      "earnings": {
+        "0q": {
+          "avg": 43.5917,
+          "low": 43.01,
+          "high": 44.5,
+          "yearAgoEps": 12.2,
+          "numberOfAnalysts": 27.0,
+          "growth": 2.5731
+        },
+        "+1q": {
+          "avg": 47.0316,
+          "low": 42.44,
+          "high": 49.9645,
+          "yearAgoEps": 25.11,
+          "numberOfAnalysts": 27.0,
+          "growth": 0.873
+        },
+        "0y": {
+          "avg": 180.2157,
+          "low": 162.5,
+          "high": 192.85,
+          "yearAgoEps": 75.52,
+          "numberOfAnalysts": 31.0,
+          "growth": 1.3863
+        },
+        "+1y": {
+          "avg": 205.7411,
+          "low": 128.49,
+          "high": 318.18,
+          "yearAgoEps": 180.2157,
+          "numberOfAnalysts": 39.0,
+          "growth": 0.1416
+        }
+      },
+      "revenue": {
+        "0q": {
+          "avg": 68548971780.0,
+          "low": 67268000000.0,
+          "high": 70826000000.0,
+          "yearAgoRevenue": 23860000000.0,
+          "numberOfAnalysts": 30.0,
+          "growth": 1.873
+        },
+        "+1q": {
+          "avg": 72740129990.0,
+          "low": 66291800000.0,
+          "high": 76355000000.0,
+          "yearAgoRevenue": 41456000000.0,
+          "numberOfAnalysts": 28.0,
+          "growth": 0.7546
+        },
+        "0y": {
+          "avg": 278106772830.0,
+          "low": 206368000000.0,
+          "high": 294113000000.0,
+          "yearAgoRevenue": 133188000000.0,
+          "numberOfAnalysts": 36.0,
+          "growth": 1.0881
+        },
+        "+1y": {
+          "avg": 315326746680.0,
+          "low": 220091000000.0,
+          "high": 392900000000.0,
+          "yearAgoRevenue": 278106772830.0,
+          "numberOfAnalysts": 45.0,
+          "growth": 0.1338
+        }
+      },
+      "eps_trend": {
+        "0q": {
+          "current": 43.5917,
+          "7daysAgo": 42.2442,
+          "30daysAgo": 42.0855,
+          "60daysAgo": 42.2405,
+          "90daysAgo": 38.5964
+        },
+        "+1q": {
+          "current": 47.0316,
+          "7daysAgo": 45.6097,
+          "30daysAgo": 45.7973,
+          "60daysAgo": 45.9936,
+          "90daysAgo": 41.3579
+        },
+        "0y": {
+          "current": 180.2157,
+          "7daysAgo": 174.9671,
+          "30daysAgo": 175.0832,
+          "60daysAgo": 175.463,
+          "90daysAgo": 160.0418
+        },
+        "+1y": {
+          "current": 205.7411,
+          "7daysAgo": 203.6098,
+          "30daysAgo": 204.9897,
+          "60daysAgo": 206.8938,
+          "90daysAgo": 179.5134
+        }
+      },
+      "eps_revisions": {
+        "0q": {
+          "upLast7days": 0.0,
+          "upLast30days": 1.0,
+          "downLast30days": 3.0
+        },
+        "+1q": {
+          "upLast7days": 0.0,
+          "upLast30days": 1.0,
+          "downLast30days": 3.0
+        },
+        "0y": {
+          "upLast7days": 0.0,
+          "upLast30days": 1.0,
+          "downLast30days": 4.0
+        },
+        "+1y": {
+          "upLast7days": 0.0,
+          "upLast30days": 1.0,
+          "downLast30days": 4.0
+        }
+      },
+      "revision_summary": {
+        "period": "+1y",
+        "signal": "downward",
+        "trend_signal": "flat",
+        "breadth_signal": "downward",
+        "eps_current": 205.7411,
+        "eps_30d_ago": 204.9897,
+        "eps_trend_pct_30d": 0.37,
+        "up_30d": 1,
+        "down_30d": 4,
+        "net_30d": -3
+      }
+    }
+  },
+  "pricing": {
+    "classification": "mixed",
+    "label": "估值与修正信号分歧",
+    "tone": "warn",
+    "confidence": "high",
+    "anchor_count": 3,
+    "anchors": [
+      {
+        "key": "analyst_target",
+        "label": "分析师目标均值",
+        "implied_price": 1287.37,
+        "gap_pct": 69.3
+      },
+      {
+        "key": "pe_hold",
+        "label": "前瞻 EPS × 当前估值",
+        "implied_price": 1410.81,
+        "gap_pct": 85.6
+      },
+      {
+        "key": "peer_pe",
+        "label": "前瞻 EPS × 同行 PE 中位",
+        "implied_price": 1864.01,
+        "gap_pct": 145.2
+      }
+    ],
+    "median_gap_pct": 85.6,
+    "revision_signal": "downward",
+    "required_eps_growth_pct": null,
+    "consensus_eps_growth_pct": 85.6,
+    "growth_cushion_pct": null,
+    "rationale": [
+      "多口径隐含价中位数高于现价 85.6%",
+      "近 30 天 EPS 共识下修"
+    ]
+  },
+  "official_guidance_status": "not_connected",
+  "fetched_at": "2026-12-26T15:33:21.763607+00:00",
+  "source": "yfinance analyst aggregation",
+  "_meta": {
+    "cached_at": "2026-12-27T00:33:21.763607",
+    "age_sec": 14398,
+    "stale": false,
+    "refreshing": false
+  },
+  "ticker": "MULL",
+  "is_proxy": true
+}

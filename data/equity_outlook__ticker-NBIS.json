@@ -1,0 +1,222 @@
+{
+  "cache_schema": 1,
+  "source_stock": "NBIS",
+  "state": "ready",
+  "analyst_consensus": {
+    "n_analysts": 22,
+    "recommendation": "buy",
+    "current_price": 95.17,
+    "forward_eps": -2.92,
+    "trailing_eps": -0.24,
+    "eps_growth_pct": null,
+    "forward_pe": -32.61,
+    "trailing_pe": null,
+    "target_mean": 218.27,
+    "target_high": 380.0,
+    "target_low": 84.0,
+    "target_upside_pct": 129.4,
+    "revenue_growth_pct": 571.3,
+    "earnings_growth_pct": null,
+    "next_earnings": "2027-02-11",
+    "implied_pe_hold": null,
+    "implied_pe_hold_upside": null,
+    "peg_fair_price": null,
+    "peg_ratio": null,
+    "hist_pe_median": null,
+    "hist_pe_p25": null,
+    "hist_pe_p75": null,
+    "hist_pe_n_days": null,
+    "implied_hist_median": null,
+    "implied_hist_p25": null,
+    "implied_hist_p75": null,
+    "implied_hist_upside": null,
+    "peer_pe_median": 25.08,
+    "peer_pe_n_peers": 3,
+    "peer_pe_details": [
+      {
+        "ticker": "ORCL",
+        "pe": 11.04
+      },
+      {
+        "ticker": "AMZN",
+        "pe": 25.08
+      },
+      {
+        "ticker": "IREN",
+        "pe": 30.53
+      }
+    ],
+    "peer_pe_skipped": {},
+    "peer_pe_skipped_labels": {},
+    "implied_peer_median": -73.19,
+    "implied_peer_upside": -176.9,
+    "source": "yfinance analyst aggregation",
+    "forward_estimates": {
+      "earnings": {
+        "0q": {
+          "avg": -1.056,
+          "low": -1.48,
+          "high": -0.73,
+          "yearAgoEps": -0.9865,
+          "numberOfAnalysts": 5.0,
+          "growth": -0.0705
+        },
+        "+1q": {
+          "avg": -1.16,
+          "low": -2.1,
+          "high": -0.47,
+          "yearAgoEps": 2.11,
+          "numberOfAnalysts": 5.0,
+          "growth": -1.5498
+        },
+        "0y": {
+          "avg": 0.08,
+          "low": -0.64,
+          "high": 0.59,
+          "numberOfAnalysts": 7.0
+        },
+        "+1y": {
+          "avg": -5.2904,
+          "low": -10.29,
+          "high": -1.89,
+          "yearAgoEps": 0.08,
+          "numberOfAnalysts": 9.0,
+          "growth": -67.1298
+        }
+      },
+      "revenue": {
+        "0q": {
+          "avg": 1204957290.0,
+          "low": 957000000.0,
+          "high": 1714479000.0,
+          "yearAgoRevenue": 227700000.0,
+          "numberOfAnalysts": 17.0,
+          "growth": 4.2919
+        },
+        "+1q": {
+          "avg": 1815607950.0,
+          "low": 1296800000.0,
+          "high": 2722689000.0,
+          "yearAgoRevenue": 399000000.0,
+          "numberOfAnalysts": 16.0,
+          "growth": 3.5504
+        },
+        "0y": {
+          "avg": 3189115660.0,
+          "low": 2919000000.0,
+          "high": 3615500000.0,
+          "yearAgoRevenue": 529800000.0,
+          "numberOfAnalysts": 24.0,
+          "growth": 5.0195
+        },
+        "+1y": {
+          "avg": 12377895810.0,
+          "low": 11143000000.0,
+          "high": 13919423000.0,
+          "yearAgoRevenue": 3189115660.0,
+          "numberOfAnalysts": 24.0,
+          "growth": 2.8813
+        }
+      },
+      "eps_trend": {
+        "0q": {
+          "current": -1.056,
+          "7daysAgo": -1.365,
+          "30daysAgo": -1.434,
+          "60daysAgo": -1.7775,
+          "90daysAgo": -2.03
+        },
+        "+1q": {
+          "current": -1.16,
+          "7daysAgo": -1.5633,
+          "30daysAgo": -1.5633,
+          "60daysAgo": -1.7975,
+          "90daysAgo": -2.0367
+        },
+        "0y": {
+          "current": 0.08,
+          "7daysAgo": -0.1313,
+          "30daysAgo": -0.2938,
+          "60daysAgo": -2.1132,
+          "90daysAgo": -2.4512
+        },
+        "+1y": {
+          "current": -5.2904,
+          "7daysAgo": -5.2904,
+          "30daysAgo": -5.3059,
+          "60daysAgo": -6.1573,
+          "90daysAgo": -5.8304
+        }
+      },
+      "eps_revisions": {
+        "0q": {
+          "upLast7days": 1.0,
+          "upLast30days": 1.0,
+          "downLast30days": 2.0
+        },
+        "+1q": {
+          "upLast7days": 1.0,
+          "upLast30days": 1.0,
+          "downLast30days": 1.0
+        },
+        "0y": {
+          "upLast7days": 1.0,
+          "upLast30days": 5.0,
+          "downLast30days": 1.0
+        },
+        "+1y": {
+          "upLast7days": 1.0,
+          "upLast30days": 4.0,
+          "downLast30days": 1.0
+        }
+      },
+      "revision_summary": {
+        "period": "+1y",
+        "signal": "upward",
+        "trend_signal": "flat",
+        "breadth_signal": "upward",
+        "eps_current": -5.2904,
+        "eps_30d_ago": -5.3059,
+        "eps_trend_pct_30d": -0.29,
+        "up_30d": 4,
+        "down_30d": 1,
+        "net_30d": 3
+      }
+    }
+  },
+  "pricing": {
+    "classification": "underpriced",
+    "label": "市场预期偏低",
+    "tone": "ok",
+    "confidence": "medium",
+    "anchor_count": 1,
+    "anchors": [
+      {
+        "key": "analyst_target",
+        "label": "分析师目标均值",
+        "implied_price": 218.27,
+        "gap_pct": 129.4
+      }
+    ],
+    "median_gap_pct": 129.4,
+    "revision_signal": "upward",
+    "required_eps_growth_pct": null,
+    "consensus_eps_growth_pct": null,
+    "growth_cushion_pct": null,
+    "rationale": [
+      "多口径隐含价中位数高于现价 129.4%",
+      "近 30 天 EPS 共识上修"
+    ]
+  },
+  "official_guidance_status": "not_connected",
+  "fetched_at": "2026-12-26T11:33:21.384805+00:00",
+  "source": "yfinance analyst aggregation",
+  "_meta": {
+    "cached_at": "2026-12-26T20:33:21.405841",
+    "age_sec": 28798,
+    "stale": true,
+    "refreshing": true
+  },
+  "ticker": "NBIS",
+  "is_proxy": false
+}

@@ -1,0 +1,119 @@
+{
+  "ticker": "TLT",
+  "sector": "美国长期国债ETF（固定收益/利率）",
+  "business": "iShares 20+年期美国国债ETF，追踪ICE美国20年以上国债指数，价格主要由美国长端利率（通胀预期+期限溢价+美联储政策路径）决定，久期约16-17年。",
+  "upstream": [
+    {
+      "name": "美国财政部（国债发行方，决定长债供给与再融资节奏）",
+      "ticker": null,
+      "note": "发行20年/30年期国债，季度再融资公告决定长端供给规模，赤字扩大推高期限溢价",
+      "weight": 90,
+      "confidence": "high"
+    },
+    {
+      "name": "美联储（货币政策与资产负债表）",
+      "ticker": null,
+      "note": "联邦基金利率路径、QT/QE节奏直接决定长端利率与需求",
+      "weight": 85,
+      "confidence": "high"
+    },
+    {
+      "name": "一级交易商（摩根大通/高盛/花旗等）",
+      "ticker": "JPM",
+      "note": "承销国债拍卖、为ETF申赎提供做市与流动性",
+      "weight": 45,
+      "confidence": "medium"
+    },
+    {
+      "name": "BlackRock（iShares 发行与管理方）",
+      "ticker": "BLK",
+      "note": "基金管理、指数复制、0.15%费率收取",
+      "weight": 30,
+      "confidence": "high"
+    },
+    {
+      "name": "ICE Data Indices（指数提供方）",
+      "ticker": "ICE",
+      "note": "提供ICE US Treasury 20+ Year指数编制与授权",
+      "weight": 20,
+      "confidence": "high"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "养老金与保险公司（负债久期匹配）",
+      "ticker": null,
+      "note": "用长久期国债匹配长期负债，是长端结构性买盘",
+      "weight": 80,
+      "confidence": "medium"
+    },
+    {
+      "name": "资产管理与股债组合配置资金（60/40、风险平价）",
+      "ticker": null,
+      "note": "作为股票下跌时的对冲与久期敞口配置",
+      "weight": 70,
+      "confidence": "medium"
+    },
+    {
+      "name": "海外官方与私人投资者（日本、中国等）",
+      "ticker": null,
+      "note": "外汇储备配置与美元资产需求，影响长端拍卖认购",
+      "weight": 60,
+      "confidence": "medium"
+    },
+    {
+      "name": "宏观对冲基金与CTA",
+      "ticker": null,
+      "note": "利率方向性交易、基差交易与趋势跟踪",
+      "weight": 45,
+      "confidence": "medium"
+    },
+    {
+      "name": "零售及顾问资金（降息押注）",
+      "ticker": null,
+      "note": "博弈降息周期带来的长债价格反弹",
+      "weight": 35,
+      "confidence": "low"
+    }
+  ],
+  "peers": [
+    {
+      "name": "Vanguard Long-Term Treasury ETF",
+      "ticker": "VGLT",
+      "note": "同类长期国债ETF，费率更低（10年以上期限）",
+      "confidence": "high"
+    },
+    {
+      "name": "Vanguard Extended Duration Treasury ETF",
+      "ticker": "EDV",
+      "note": "零息长债STRIPS，久期更长（~24年），利率弹性更大",
+      "confidence": "high"
+    },
+    {
+      "name": "iShares 10-20 Year Treasury Bond ETF",
+      "ticker": "TLH",
+      "note": "中长端国债，久期较短",
+      "confidence": "high"
+    },
+    {
+      "name": "iShares 7-10 Year Treasury Bond ETF",
+      "ticker": "IEF",
+      "note": "中期国债，久期约7年，常用作曲线对比",
+      "confidence": "high"
+    },
+    {
+      "name": "Direxion Daily 20+ Year Treasury Bull 3X",
+      "ticker": "TMF",
+      "note": "3倍杠杆长债，追踪同类指数的杠杆版本",
+      "confidence": "high"
+    }
+  ],
+  "generated_at": "2026-12-22T05:03:45.625402+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-22T14:03:45.671550",
+    "age_sec": 397773,
+    "stale": false,
+    "refreshing": false
+  }
+}

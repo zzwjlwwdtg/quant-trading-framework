@@ -1,0 +1,1154 @@
+{
+  "enabled": true,
+  "proposals": [
+    {
+      "id": "EVO-20261224-3",
+      "title": "止损线守卫的效果统计：被拦截的买入后来是避开了亏损还是错过了反弹（只读）",
+      "category": "research",
+      "status": "blocked",
+      "problem": "止损后买回守卫已成为影响入场最多的规则之一，但没有人统计过它的效果。复盘只看“卖得对不对”，没有看“卖出后不让买回对不对”。同一标的会在每个交易窗口被反复拦截，直接数次数也会高估证据量。",
+      "logic": "守卫的假设是：价格没有收复止损线前，下跌趋势未结束，买回的期望收益较差。这可以直接检验。如果被拦买入之后的收益明显低于同期大盘，说明守卫有价值；如果相反，也只说明需要另立研究，不能据此放松规则。同一次止损之后的多次拦截高度相关，必须合并成一个事件，否则会得出虚假的显著性。",
+      "bloomberg_ref": "BTCA 的未成交订单机会成本分析；PORT 的择时归因",
+      "test_plan": "预注册口径，看结果前写死。主指标为每个事件的 T+10 超额收益（相对 SPY）中位数。训练期为 2026-10-19 至 2026-11-30 的首次拦截，样本外为 2026-12-01 起的首次拦截。两期各满 15 个独立事件才下结论，不足就写“样本不足”并继续积累。两期中位数都低于 0 才判定“守卫有效”；两期都高于 0 判定“存在机会成本，需另立提案”；方向不一致判定“无结论”。已经看过的例子都要在报告中注明，不得据此更换阈值。无论结果如何，本提案都不修改守卫规则。单元测试覆盖：重复拦截去重、旧格式兼容、T+10 未到期、拆股、测试污染剔除。",
+      "risk": "低。只读，不影响交易。主要风险是独立事件少、标的集中在科技和半导体，结论可能长期停在“样本不足”；报告会同时显示事件数和标的集中度，避免过度解读。",
+      "effort": "M",
+      "created_at": "2026-12-24T09:19:57+00:00",
+      "evidence": [
+        "signals/stop_line_blocks.jsonl 累计 282 次拦截，涉及 13 个标的：MSFT 45、LITE 38、MULL 37、NVDA 27、TQQQ 26、NBIS 26、SOXL 25、USO 19、DRAM 14、CBRS 10、AAPL 8、XLV 6、INTC 1",
+        "拦截后继续下跌的例子：MSFT 止损线 512.42，12-16 被拦时现价约 421；TQQQ 止损线 59.25，12-16 被拦时现价约 44",
+        "收复后在更高价买回的例子：XLV 12-15 止损，线为 176.70，12-16 在 175.04 被拦，12-17 以 177.64 买回；AAPL 12-16 在 324.50 被拦，12-18 以 331.42 买回",
+        "价格远离止损线的例子：SOXL 线为 92.48，12-23 被拦时现价 38.48。守卫代码没有拆股换算，需要先排除公司行动造成的口径错误",
+        "复盘局限多次提到“机械止损可能错过随后反弹”，但都标为未验证假设"
+      ],
+      "change": {
+        "files": [
+          "agents/stop_gap_research.py",
+          "agents/_weekly_backtest_review.py",
+          "agents/tests/test_stop_line_block_outcomes.py"
+        ],
+        "description": "1) 只读解析拦截日志，兼容早期没有 event 字段的记录，并剔除测试污染记录。2) 以“标的 × 一次止损”为一个事件，主样本取该次止损后的第一次拦截，其余次数只作描述。3) 计算被拦价格之后 T+5、T+10 的收益、相对 SPY 的超额收益、期间最大回撤；若已收复买回，再计算买回价与首次被拦价之差。4) 核对期间是否有拆股；若有且止损线未换算，单独列为口径异常并告警，不自动修改止损线。5) 输出 signals/postmortem/stop_line_block_outcomes.json，并在每周回测报告中加一段摘要。6) 不接入任何买卖判断。"
+      },
+      "candidate": {
+        "head": "87cc2f56582b3584eb76d29ddd3f9f40ba5a9fc0"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_weekly_backtest_review.py",
+          "agents/stop_gap_research.py",
+          "agents/tests/test_stop_line_block_outcomes.py"
+        ],
+        "tests_after": 2006,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261224-2",
+      "title": "止损线守卫读取失败时不再静默放行：区分“没有线”和“读不到线”，读不到时暂停新买入并告警（只收紧）",
+      "category": "trading",
+      "status": "blocked",
+      "problem": "止损线守卫负责拦住“刚止损又在线下买回”。但 stop_lines.json 读取或解析失败时，它会当作没有任何止损线并放行买入，也没有日志。更严重的是，如果此时又发生一次止损，record() 会在空字典上写入新线并覆盖整个文件，其他标的的止损线会全部丢失。",
+      "logic": "守卫只影响新买入。读不到止损线时，系统无法确认这笔买入是否违反规则：放行可能立刻买回刚止损的标的，暂停只是晚一个窗口买。两者代价不对称，因此新风险应失败即拒绝，卖出和止损完全不受影响。这也与数据质量门现有的原则一致，即新风险失败即拒绝、离场失败即放行。正常情况下的判断逻辑一行不改。",
+      "bloomberg_ref": "告警与工作流：交易前合规检查失败时的拦截与留痕",
+      "test_plan": "预注册检验，标准事先写死。一、等价性回放：把 stop_line_blocks.jsonl 中可还原的历史检查，加上同期买入记录，分别送入新旧守卫。训练期为 2026-10-19 至 2026-11-20，样本外为 2026-11-21 至开发开始日；两期在文件正常时的放行或拦截结果都必须 100% 一致，有一笔不同就不上线。二、故障注入：文件截断、非法 JSON、空文件、权限拒绝、意外消失、并发写入，每种都必须做到不误放行、不丢失已有止损线、有告警。三、任何故障下卖出和止损流程照常执行。四、首次运行且无历史时可以正常买入。全部在隔离副本中运行，合并前由用户明确同意。",
+      "risk": "中低。属于交易路径改动，最坏情况是文件持续损坏时暂停新买入，直到恢复；重试、备份和告警可以缩短这段时间。不会多买，也不影响离场。回滚为还原单个模块。",
+      "effort": "S",
+      "created_at": "2026-12-24T09:19:57+00:00",
+      "evidence": [
+        "stop_line_guard.py:30-34：_load() 遇到任何异常都返回空字典",
+        "stop_line_guard.py:52-64：record() 先 _load() 再 _save()，读取失败时会用只含一条线的字典覆盖原文件；异常直接 pass，与函数说明“失败只记日志”不符",
+        "stop_line_guard.py:109-110：check_buy() 异常时返回 True, guard_error；paper_trader.py:1628-1631 只在被拦时写日志，所以守卫失效不会留痕",
+        "同一个文件在再平衡路径已是失败即拒绝（paper_trader.py:3423-3432），两条买入路径标准不一致",
+        "止损线文件出过事故：stop_line_blocks.jsonl 记录 2026-10-20 测试未隔离，覆盖了 LITE、TQQQ 的真实止损线，事后靠 trade_log 还原",
+        "目前有 14 个标的的有效止损线存在这一个文件里，累计拦截 282 次；尚未发现生产环境因文件损坏而误放行的记录，本提案属于预防性修复"
+      ],
+      "change": {
+        "files": [
+          "agents/stop_line_guard.py",
+          "agents/tests/test_stop_line_guard.py"
+        ],
+        "description": "1) _load() 区分三种状态：文件不存在且无历史事件（首次运行，视为没有线）、读取成功、读取失败或文件意外消失。2) 读取失败时短暂重试 2 次；仍失败则从最近一份校验通过的备份只读恢复，并告警。3) 备份也不可用时，check_buy() 返回 False 和 guard_state_unreadable，暂停非再平衡买入；再平衡路径沿用现有的拒绝逻辑。4) record() 在读取失败时禁止覆盖原文件，改为把新线追加到待合并日志，恢复后合并。5) 每次成功写入后保留一份备份，写入使用现有的 atomic_io。6) 所有失败写入 stop_line_blocks.jsonl 并通知。卖出、止损触发和止损价计算都不改。"
+      },
+      "candidate": {
+        "head": "ddb1ed5258db8cee45861443954304233e4f43a5"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/stop_line_guard.py",
+          "agents/tests/test_claude_revision.py",
+          "agents/tests/test_rebalance_goes_through_place.py",
+          "agents/tests/test_stop_line_guard.py"
+        ],
+        "tests_after": 1999,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261224-1",
+      "title": "修复 T+10 事后标签永远 pending：到期后重新取价，并补上缺失的初始止损价（只读）",
+      "category": "infra",
+      "status": "blocked",
+      "problem": "EVO-20261220-1（事后标签）和 EVO-20261221-1（止损成绩单）已合并，但拿不到数据。T+10 收益只在复盘当时计算一次，而复盘只看最近 7 天的卖出，那时第 10 个交易日还没到。之后该笔被记为已复盘，不再重算。另外，标签需要的初始止损价没有写进入场链条，所以即使有了 T+10 价格，R 倍数仍然算不出来。",
+      "logic": "“止损是避损还是卖飞”是复盘里最常见的未决问题，21 笔难判断大多与此有关。判断它只需要卖出价和之后第 10 个交易日的收盘价，属于确定性计算。把“复盘时算一次”改为“到期后补算一次”，已上线的标签和成绩单才能产出结果。T+10 收益率和 R 倍数应分开处理：缺初始止损价时仍给出收益率，只把 R 标签标为不可用，不估算。",
+      "bloomberg_ref": "BTCA 的成交后表现分析；BQuant 的可复现研究流程",
+      "test_plan": "在隔离副本中运行。单元测试：第 9 个交易日为 pending，第 10 个交易日有值；重复运行不产生重复行；取价失败时下次可重试；缺初始止损价时仍有收益率；拆股样例换算正确；历史归档的哈希前后不变。验收标准事先写死：对现有 30 笔，已满 10 个交易日的样本至少 95% 得到 T+10 收益率，其余逐笔列明原因；随机抽 5 笔手工核对，误差不超过 0.01 个百分点。这次只修数据，不用结果调整止损参数。",
+      "risk": "低。只读诊断，不进入交易路径。主要风险是行情源限流或复权口径不一致，用批量取价、失败重试和显式状态控制。回滚只需停用 sidecar 读取。",
+      "effort": "S",
+      "created_at": "2026-12-24T09:19:57+00:00",
+      "evidence": [
+        "signals/postmortem/latest.json（12-24 18:18 生成）：post_exit_label_summary 的 n=30、complete=0，交叉表 30 笔全部 pending",
+        "其中 480160（SOXL，10-30）、481901（USO，11-03）、489575（MSFT，11-17）、490277（NXPI，11-18）早已超过 10 个交易日，仍是 t10_not_ready_or_R_unavailable",
+        "同一文件的 stop_rule_scorecard：live.n=0，baseline=null",
+        "archive.jsonl 共 56 行，只有 2 行含 anchor_profile，没有一行含 returns_pct 数据",
+        "trade_postmortem.py:37 LOOKBACK_DAYS=7；run() 在 2137 行跳过已复盘订单；T+5/T+10 只在 compute_anchor_profile（1221-1228 行）里算一次",
+        "trade_postmortem.py:1771 读取 chain.get(\"initial_stop\")，但 load_entry_chain 返回的顶层字段（496-514 行）没有 initial_stop",
+        "成绩单基准文件 stop_rule_live_scorecard.json 不存在；它由 _backtest_stop_distance.py 写入，而 stop_distance.json 上次运行是 10-19，60 天复查期已过"
+      ],
+      "change": {
+        "files": [
+          "agents/trade_postmortem.py",
+          "agents/_trade_postmortem.py",
+          "agents/tests/test_post_exit_label.py",
+          "agents/tests/test_stop_rule_scorecard.py"
+        ],
+        "description": "1) 每次运行复盘时，找出归档里已满 10 个交易日但没有 T+10 的卖出，按标的批量取日 K，把 T+5/T+10 写入独立的 sidecar 文件 signals/postmortem/post_exit_returns.jsonl，按 order_id 幂等，不改写历史归档。2) 标签汇总和成绩单优先读 sidecar。3) 初始止损价只从该笔买入的已有记录中取，并注明来源；找不到就标 r_unavailable。4) 把含糊的 t10_not_ready_or_R_unavailable 拆成：未到期、取价失败、R 缺失。5) 卖出价与日 K 使用同一复权口径，期间有拆股则换算或标为 invalid。6) 已到期却仍无 T+10 的比例超过 20% 时，在报告里告警。7) 成绩单基准不在本次改动内自动生成，只在缺失时写明需要重跑 _backtest_stop_distance.py。"
+      },
+      "candidate": {
+        "head": "72bfc6231d0f4ace96bf94dbe92a32793c9d95d0"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_trade_postmortem.py",
+          "agents/tests/test_post_exit_label.py",
+          "agents/tests/test_stop_rule_scorecard.py",
+          "agents/trade_postmortem.py"
+        ],
+        "tests_after": 1991,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261223-1",
+      "title": "让数据质量报告写明是哪一版代码生成的，并在报告版本落后于仓库代码时告警（只读，不放松任何门）",
+      "category": "infra",
+      "status": "developing",
+      "problem": "EVO-20261220-2 已经合并，但今天的数据质量报告还是旧版代码写的。dormant 分类没有生效，critical_files 仍是 18，总状态仍是 critical。过期很久的观察名单文件（例如 AMAT 已 3124 小时没更新）还算在 critical 里。这既影响数据质量总状态的可信度，也说明合并到仓库的改动不一定真的在运行。",
+      "logic": "每个关键产物（先从 data_quality_report.json 做起）在写入时记下生成它的模块版本，比如 schema_version 加上模块文件的 git blob hash 或 mtime。再加一个只读检查脚本，把报告里的版本和仓库当前代码比对；落后时在看板和日志告警，提示'运行进程未加载已合并代码，需要重启'。这个改动只做观测，不改 allow_new_risk，不改逐笔 BUY 的数据门，也不自动重启进程。",
+      "bloomberg_ref": "BQuant 研究→上线流程管理：每个上线产物都要能追溯到生成它的代码版本，并核验它在生产环境真正生效",
+      "test_plan": "单元测试在隔离副本里跑：(a) 用 schema_version=3、没有 producer 字段的报告，check 应返回 stale_code；(b) 用当前代码生成的报告，应返回 in_sync；(c) 报告不存在或解析失败时返回 unknown，并且不抛异常。另外在隔离副本里用当前代码对现有 signals 重跑一次 audit_latest_signal_files，记录 dormant_files 和 critical_files 各有多少，作为重启后预期结果的参考，只写进提案留痕，不改生产文件。全部现有测试必须通过，不能出现新的失败。",
+      "risk": "低。只加字段和只读检查，不改 status 或 allow_new_risk 的计算，所以不会放松任何门。主要风险是 git hash 取不到时误报 stale；这种情况降级为 unknown，不告警。真正让 dormant 分类生效还需要用户手动重启 orchestrator，这一步不自动化。",
+      "effort": "S",
+      "created_at": "2026-12-23T09:14:09+00:00",
+      "evidence": [
+        "signals/data_quality_report.json 写入时间 2026-12-23 05:49:34，在 EVO-20261220-2 合并之后（commit 1440207773，2026-12-21 07:01），但 schema_version=3。当前 data_quality.py:636 写的是 schema_version 4，并带 dormant_files 和 dormant_list 字段，这份报告里两个字段都没有。",
+        "orchestrator.py:1085 调用 audit_latest_signal_files 的方式和新代码兼容，所以版本落后最可能的原因是常驻的 orchestrator 进程合并后没有重启，还在用旧模块。这一点还需要确认。",
+        "报告里 critical 文件主要是 stale_price：AMAT 3124.7 小时，AVGO 775.3 小时，等等。这类长期没更新、又不在 universe 也不在持仓里的文件，正是 20261220-2 本来要单列为 dormant 的。",
+        "EVO-20261126-1 曾经核验过'404 修复的运行版本'，说明'代码已合并但运行进程没生效'以前就出现过，但一直没有通用的检测。"
+      ],
+      "change": {
+        "files": [
+          "agents/data_quality.py",
+          "agents/_data_source_health.py",
+          "agents/webui.py"
+        ],
+        "description": "1) data_quality.py：加模块级常量 SCHEMA_VERSION=4；返回结果里加 producer 字段，包含 module_mtime、git blob hash（取不到就填 null）和 pid。只加字段，不改任何判定逻辑。2) _data_source_health.py：加一个只读函数 check_report_freshness()，比较 data_quality_report.json 里的 schema_version / producer 和当前仓库的 data_quality.SCHEMA_VERSION 及文件 hash，结果分为 in_sync / stale_code / unknown。3) webui.py 数据质量卡片：stale_code 时显示黄色横幅'报告由旧版代码生成（合并于 X，报告写于 Y），请重启 orchestrator'。不改 orchestrator.py，也不碰交易路径。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_data_source_health.py",
+          "agents/dashboard.html",
+          "agents/data_quality.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_data_quality_report_freshness.py",
+          "agents/webui.py"
+        ],
+        "tests_after": 1962,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261221-1",
+      "title": "机械止损规则的实盘成绩单：按确定性 T+10 标签汇总“避损 / 卖飞”分布，并和 trail_8 回测基准对照，偏离时告警（只读）",
+      "category": "research",
+      "status": "merged",
+      "problem": "28/30 笔卖出是机械止损，其中 21 笔单笔判为“难判断”。多条限制说明（TQQQ、GLD、AAPL）都提出“机械退出可能错过反弹”，但这只是单笔层面的未验证假设。目前系统没有一个全局视角，回答“这条止损规则在实盘中是否还符合回测预期”。结果是每次复盘都重复同一个疑问，却没有可判定的统计结论。",
+      "logic": "单笔“难判断”无法累积成结论，必须看规则层面的分布。把每笔机械止损的 T+10 确定性标签（卖出后 10 日收益、最大反弹、最大续跌）汇总成实盘分布，再和 trail_8 回测里同口径的止损后 T+10 分布对照。如果实盘落在回测分布范围内，就说明“卖飞”是规则本身预期的代价，复盘不需要每次重提。如果明显偏离，就说明实盘条件（成交偏离、锚点类型、标的结构）和回测不同，应该转去查执行或数据问题。本提案只做监控和告警，不改任何止损参数；结论只能用来决定“维持”或“立项去查执行或数据”，不能作为放宽止损的依据。",
+      "bloomberg_ref": "PORT 业绩归因 + 告警工作流（规则级 live vs backtest 漂移监控，类似 EVO-20261122-1 的 tracker 模式）",
+      "test_plan": "预注册（这是监控阈值，不是交易规则检验）：基准取 trail_8 回测中止损后 T+10 卖飞率的 5%–95% 分位区间。实盘样本 n≥20 才评估；n<20 只显示“样本不足”。告警条件写死：实盘卖飞率高于回测 95% 分位，并且中位 T+10 收益比回测中位数高 2pp 以上。两条同时满足才告警。告警只生成调查任务，不生成参数修改。功能测试在隔离副本里跑：用固定的 fixture 样本验证分桶、阈值判定和 n<20 降级。",
+      "risk": "低。只读，不进入决策链。主要风险是有人拿“卖飞率高”去主张放宽止损，所以卡片上要固定写明“本指标不得用于放宽止损（AGENTS.md / 现金和止损纪律）”。另外实盘样本小，置信区间宽，必须一起显示 n。",
+      "effort": "S",
+      "created_at": "2026-12-21T09:08:48+00:00",
+      "evidence": [
+        "卖出复盘：强制调仓·机械止损 28/30，难判断 21/30",
+        "TQQQ/GLD/AAPL 的限制说明都写了“机械止损可能遇到后续反弹，但没有证据证明应当例外”",
+        "EVO-20261220-1 已合并：T+10 到期后用确定性规则回填事后标签，数据已可聚合",
+        "EVO-20261206-2 已统计参考价锚点类型，可作为分桶维度",
+        "历史回测（_backtest_stop_distance.py）结论：trail_8 是局部最优，加宽止损明显恶化"
+      ],
+      "change": {
+        "files": [
+          "agents/trade_postmortem.py",
+          "agents/backtest_verdicts.py",
+          "agents/webui.py"
+        ],
+        "description": "新增只读聚合：读取已回填 T+10 标签的机械止损样本，按锚点类型、是否杠杆 ETF、止损时数据质量状态分桶，输出 n、卖出后 T+10 收益的均值、中位数、胜率，以及“卖飞率”（定义写死：T+10 收盘高于卖出价 +3%）和“避损率”（T+10 收盘低于卖出价 −3%）。同时从 _backtest_stop_distance.py 的 trail_8 结果中按同一口径取基准分布，写入 backtest_verdicts，作为只读的 stop_rule_live_scorecard。dashboard 展示一张卡片。不改 paper_trader 和止损逻辑。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_backtest_stop_distance.py",
+          "agents/backtest_verdicts.py",
+          "agents/dashboard.html",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_stop_rule_scorecard.py",
+          "agents/trade_postmortem.py",
+          "agents/webui.py"
+        ],
+        "tests_after": 1956,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261220-2",
+      "title": "数据质量总状态只按“活跃或持仓”标的计算，长期没更新的观察名单文件单列为 dormant（不放松任何门）",
+      "category": "infra",
+      "status": "merged",
+      "problem": "data_quality_report 总状态一直是 critical（37 个文件里 17 个 critical）。但这 17 个里大部分是行情几百到几千小时没更新的旧观察名单文件，比如 AMAT 3028.7h、AVGO 679.3h、MCHP 607.3h、KLAC 506.8h。它们把总状态长期压在 critical，真正持仓标的出现 stale 时反而会被淹没（告警疲劳）。EVO-20261126-2、EVO-20261202-2 已经梳理过缺陷的影响面，但没有把“非活跃标的”和“真实缺陷”分开。",
+      "logic": "判定口径：标的当前不在当日 universe、没有持仓、没有挂单，且 age_hours 超过阈值（比如 72h），就归为 dormant。这类文件不计入总状态，单独出计数和清单。只要满足“有持仓或挂单”或者“在当日 universe”中任何一条，stale 依然是 critical，口径不变。allow_new_risk 维持 false 不动（dormant 标的照样不能开新仓），所以没有放松任何风控门，只是让总状态反映活跃标的的真实情况。",
+      "bloomberg_ref": "告警与工作流：阈值告警按 coverage universe 分层，非覆盖标的不参与 desk 级红灯",
+      "test_plan": "单元测试：①不在 universe、无持仓、stale → dormant，allow_new_risk 仍为 false；②有持仓且 stale → critical，并计入总状态；③在 universe、无持仓、stale → critical；④持仓文件读取失败 → 全部计入（与现状一致）。用 2026-12-19 的报告离线回放，人工核对每个被重新分类的标的确实无持仓、不在 universe，列出前后对比清单。合并前要确认 data_quality 是否被 decision_agent 或 orchestrator 读取；如果有，按 AGENTS.md 规定须先取得用户的明确同意。",
+      "risk": "低。最大风险是 universe 或持仓判定有误，把真实持仓标的漏分成 dormant。对策是持仓优先，读取失败时回退为全部计入，并且 dormant 清单每天在看板上可见，可以人工核查。",
+      "effort": "S",
+      "created_at": "2026-12-20T09:06:01+00:00",
+      "evidence": [
+        "signals/data_quality_report.json（2026-12-19T05:50）：status=critical，critical_files=17，checked_files=37",
+        "AMAT age_hours=3028.7，AVGO 679.3，MCHP 607.3，KLAC 506.8，code 都是 stale_price",
+        "报告里已有 retired（QRVO）、legacy、ignored 三种状态，说明“非活跃文件”这种分类本来就有，只是没覆盖到长期不更新的观察名单文件",
+        "卖出复盘的 limitations 多次提到“价格和执行数据不一致”“非实时价格”，说明数据质量告警需要有信噪比，才能用来定位这类问题"
+      ],
+      "change": {
+        "files": [
+          "agents/data_quality.py",
+          "agents/tests/test_data_quality_dormant.py"
+        ],
+        "description": "1) 判定 dormant 时读取当日 universe（来源与 universe_picker 一致）、当前持仓和挂单（只读 paper_trader 的状态文件）；2) 新增状态 dormant 和顶层计数 dormant_files；3) 顶层 status 只汇总非 dormant 文件；4) 每个文件原有的 allow_new_risk、issues 原样保留；5) 读不到 universe 或持仓时，退回现在的行为（全部计入），也就是失败时偏保守。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/data_quality.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_data_quality_dormant.py"
+        ],
+        "tests_after": 1947,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261220-1",
+      "title": "卖出复盘在 T+10 到期后用确定性规则回填事后标签（只读，不覆盖 AI 结论）",
+      "category": "research",
+      "status": "merged",
+      "problem": "hindsight_verdict 是卖出当时由 AI 复盘写下的，那时还没有卖出后的价格，所以 30 笔里有 21 笔是“难判断”，而且之后一直不更新。系统已经在 _trade_postmortem.post_exit_distributions 里算好了卖后 T+1、T+5、T+10 的收益，但没有按笔回填到复盘记录上。结果是，“机械止损是不是常常卖在局部底部”这个反复出现的假设，一直没有逐笔可统计的证据。",
+      "logic": "AI 在卖出时说“难判断”，说的是事前信息不够，这本身没错，也不应被事后数据改写。但组合层面需要一个固定口径的事后标签，用来统计机械止损的事后表现。做法：新增独立字段 post_exit_label，不覆盖 hindsight_verdict。标签在 T+10 数据到齐后才计算，规则事先写死：T+10 收盘比卖出价高 ≥ +1R（R = 该笔入场到初始止损的距离），记“卖后显著反弹”；≤ −0.5R 记“卖后继续下跌”；其余记“中性”。数据不足就标 pending，不用猜的数补。同时输出这个标签与 AI 结论的交叉表（例如 21 笔“难判断”里事后各占多少）。这一项只做诊断，不改任何卖出或止损规则。如果以后想据此改规则，必须另立预注册 OOS 提案。",
+      "bloomberg_ref": "PORT 业绩归因 + 告警与工作流里的复盘归档：交易结论按固定口径事后回填并留痕，与当时的判断分开保存",
+      "test_plan": "单元测试覆盖四种情况：T+10 未到 → pending；+1R 边界 → 卖后显著反弹；−0.5R 边界 → 卖后继续下跌；成本异常 → invalid。用现有 30 笔复盘离线回放，核对：标签总数 = 已满 T+10 的笔数；hindsight_verdict 字段前后逐字节一致；交叉表合计 = n。在隔离副本里跑全量测试，不允许新增失败。",
+      "risk": "很低，只读。主要风险是事后标签被误当成“止损错了”的证据，所以界面上要注明“描述性统计，不构成规则修改依据”。R 定义依赖初始止损留痕，缺失的笔标 invalid，不做估算。",
+      "effort": "S",
+      "created_at": "2026-12-20T09:06:01+00:00",
+      "evidence": [
+        "卖出复盘总结：hindsight_verdict 为 难判断 21 / 合理 8 / 不合理 1（n=30）",
+        "TQQQ、GLD、AAPL 的局限说明都写着【未验证假设】“机械退出可能错过随后反弹”",
+        "trade_postmortem.py:1573-1581：verdict 只取 AI 分析里的 hindsight.verdict，事后没有回填路径",
+        "_trade_postmortem.py:254 已有 post_exit_distributions（T+1/T+5/T+10，卖出价对比第 N 个交易日收盘），但只用来出整体分布（trade_postmortem.py:1280-1292 只用于锚点分桶）"
+      ],
+      "change": {
+        "files": [
+          "agents/trade_postmortem.py",
+          "agents/_trade_postmortem.py",
+          "agents/tests/test_post_exit_label.py"
+        ],
+        "description": "1) 新增 post_exit_label(record, tracks)，复用 post_exit_distributions 的 T+10 口径和 R 定义，返回 {label, t10_ret_pct, r_multiple, status: complete|pending|invalid}；2) 在复盘汇总里加 post_exit_label 字段，以及“AI 结论 × 事后标签”交叉表；3) 成交成本有异常（cost.anomalies）时标 invalid，口径与现有 trailing_stop_measurement 一致；4) 不修改 hindsight_verdict 字段，也不改动任何交易路径文件。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_trade_postmortem.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_post_exit_label.py",
+          "agents/trade_postmortem.py"
+        ],
+        "tests_after": 1938,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261217-2",
+      "title": "复盘新闻按相关度分层（个股直接、代理或板块、大盘），并统计每笔是否有个股直接消息（只读）",
+      "category": "research",
+      "status": "merged",
+      "problem": "news_symbols() 把标的本身、POSITION_PROXY_MAP 里的代理标的、QQQ 和 SPY 的新闻混成一个列表交给复盘，没有标明相关度。复盘 AI 会把板块或大盘新闻当成个股原因，或者因为分不清直接放弃判断。",
+      "logic": "每条新闻在抓取时就带上 relevance_tier（direct、proxy、market），并保留来源代码。复盘的 AI 提示词分三段列出，并要求消息面结论只能引用 direct 层；没有 direct 层时必须写“无个股直接消息，消息面不作归因”。这样做符合 TECHNICAL_ONLY 原则，新闻仍是参考，也仍按新闻管线规定先经 collect_news_structured_for 拆成结构化信号，只是不再错配。",
+      "bloomberg_ref": "新闻情绪 / 事件日历：新闻按与个股的相关度打分（ticker relevance score），区分个股新闻和板块、宏观新闻",
+      "test_plan": "1) 单元测试：用 MSFT、XLV、TQQQ（杠杆 ETF 走代理）三种标的的假新闻，断言分层正确；2) 在隔离副本里对最近 30 笔卖出离线重建提示词，统计 news_direct_count 的分布并附在 PR 里；3) 上线后 4 周，对比前后“消息面材料不足”类局限出现的频率。这只是诊断指标，没有交易上的通过门槛。",
+      "risk": "很低。只改复盘。杠杆 ETF 本身几乎没有新闻，direct 层常为空，这是如实反映，不能为了凑数把代理层升格成 direct。",
+      "effort": "S",
+      "created_at": "2026-12-17T08:53:54+00:00",
+      "evidence": [
+        "trade_postmortem.py:134-144 中 news_symbols 返回 [标的本身, 代理标的..., QQQ, SPY]，后续 news_from_rss 和 news_from_cache 也没有保留新闻来自哪个代码",
+        "MSFT：“消息面材料多与半导体/NVDA 相关，直接针对 MSFT 的 bearish 证据偏弱”",
+        "XLV：“代理资产新闻的映射有限”；MPWR：“分不清是个股原因还是板块原因”；AAPL：“5 条理由全部来自技术面”",
+        "GLD、NVDA、TQQQ 都写了“消息因果材料不足或未获验证”"
+      ],
+      "change": {
+        "files": [
+          "agents/trade_postmortem.py"
+        ],
+        "description": "news_from_rss 和 news_from_cache 返回的每条新闻都附上 source_symbol 和 relevance_tier；build_prompt 按层级分段，加入“消息面结论只能引用 direct 层”的约束；复盘输出增加 news_direct_count。周报聚合“direct=0 的复盘里难判断的比例”。不改 news_analyzer，不改决策链路。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_postmortem_news_tiers.py",
+          "agents/trade_postmortem.py"
+        ],
+        "tests_after": 1931,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261217-1",
+      "title": "把已采集的止损 L1 报价证据（stop_quotes）接入单笔卖出复盘的 AI 提示词，并显式标注报价覆盖度（只读）",
+      "category": "research",
+      "status": "developing",
+      "problem": "EVO-20261112-1 已在 execution_analytics.stop_quote_evidence 里采集了止损在触发、提交、成交三个阶段的 L1 报价，但这份证据只用在 replay_execution_audit 这个离线覆盖率统计里，没有进入单笔复盘的 build_prompt。结果是复盘 AI 每次都写“缺少同期买卖报价”，把成交质量判成“难判断”。",
+      "logic": "证据已经采到了，只是没送到复盘那一步。把每笔止损的三阶段报价（bid/ask/spread，quote_coverage 为 full/partial/missing）作为结构化段落放进提示词，复盘 AI 就能区分是价差太宽、跳空还是延迟。coverage 为 missing 时，提示词要明确写“该笔无报价证据”，不让 AI 自己猜。这一步只补证据，不改任何卖出规则。",
+      "bloomberg_ref": "BTCA：用成交时刻的 NBBO 来评估成交质量（实施落差分段）",
+      "test_plan": "1) 在隔离副本里对最近 30 笔卖出重新生成提示词（不调 AI），断言 coverage 为 full、partial、missing 三种时的段落文本都正确，missing 时文本里必须出现“无报价证据”；2) 统计 30 笔的 quote_coverage 分布并附在 PR 里，如果大多数是 missing，说明真正的瓶颈在采集端，要在 PR 里写明，并另开采集修复提案；3) 跑现有 tests/test_research_boundaries_20261212.py 和全量测试，不能有回归。",
+      "risk": "很低。只改复盘提示词和输出字段，不影响交易。主要风险是报价覆盖率本来就很低，那样带来的增量有限，但能把“缺报价”从 AI 的猜测变成可统计的事实。",
+      "effort": "S",
+      "created_at": "2026-12-17T08:53:54+00:00",
+      "evidence": [
+        "trade_postmortem.py:1475 只在 replay_execution_audit 里把 stop_quote_evidence 写进 record['stop_quotes']；trade_postmortem.py:776 的 build_prompt 签名和 grep 结果里都没有 stop_quotes 或 quote_coverage",
+        "复盘局限里有 4 条直接写了缺报价或价格口径不一致：AAPL“缺少同期买卖报价”、XLV“没有同期的买卖报价”、MPWR“价格和执行数据不一致”、NXPI“ref $249.81 vs live $251.52 未拆解”",
+        "TQQQ、NVDA、GLD 三笔都写了“成交偏离的成因无法精确判断”；21/30 的“难判断”里，成交质量是最常见的共同缺口"
+      ],
+      "change": {
+        "files": [
+          "agents/trade_postmortem.py"
+        ],
+        "description": "build_prompt 增加可选参数 stop_quotes。单笔复盘的入口按 order_id 调 execution_analytics.stop_quote_evidence，生成“止损报价证据”段落，包含三阶段 bid/ask/spread_bps、quote_coverage、缺失阶段。复盘输出的 JSON 增加 quote_coverage 字段，方便周报统计“难判断 × 报价覆盖度”。不调行情接口，不写交易路径。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_postmortem_stop_quotes_20261217.py",
+          "agents/trade_postmortem.py"
+        ],
+        "tests_after": 1932,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261216-2",
+      "title": "否决后试探仓入场门增加“趋势前提矛盾”收紧条件的预注册 OOS 检验（只收紧入场）",
+      "category": "trading",
+      "status": "merged",
+      "problem": "_sim_active_probe 会把 AI Gate 否决的 BUY 转成 WATCH_BUY_PROBE，但只检查止损距离（≤18%）和追高延伸度。即使否决理由是客观、可确定计算的事实（日线 trend=down 且 ma_stack=bear），试探仓仍会开出，等于用规则自身前提已经不成立的信号建仓。",
+      "logic": "试探仓的设计前提是：规则引擎已给出方向，AI 否决可能过于保守，所以用小仓位去试。但当否决理由不是主观判断，而是 trend=down 且 ma_stack=bear 这种可确定计算的事实时，规则自己的前提就不成立，试探的不是 AI 是否保守，而是在逆着已确认的下降趋势买入。这条改动只收紧入场：满足 trend=down 且 ma_stack=bear 时不开试探仓，保留原 HOLD。它不改动止损、仓位上限和现金纪律，也不针对任何具体标的。阈值事先固定为这两个字段同时成立，不使用 ADX 等连续阈值，以避免调参。",
+      "bloomberg_ref": "EQS 多条件筛选回测 + BQuant 研究→上线流程管理",
+      "test_plan": "检验标准开发前写死，检验期间不得修改。样本：用 backtest_engine 回放 2018-01 至 2026-11 全部会产生 BUY 且满足现有试探仓条件（止损有效、stop_distance≤18%、chase<2）的日线信号。历史上缺少 AI 否决记录，因此不以否决为条件，检验对象是“满足试探仓条件的 BUY”这一总体。分组：A 组为 trend=down 且 ma_stack=bear，即会被新条件拦截；B 组为其余。退出统一采用现行 trail_8 止损加 10 个交易日时间退出。训练期为 2018-01 至 2022-12，样本外为 2023-01 至 2026-11。两期都必须满足以下全部条件才算通过：① A 组 N≥30；② A 组的平均收益和中位收益都低于 B 组；③ A 组止损触发率比 B 组高至少 5 个百分点；④ A 组的总 PnL 小于 0，即删掉 A 组不会减少组合总收益。只要任一期有一条不满足，即判为不通过，不上线，也不得改用 ADX 阈值、其他均线组合或反转符号在同一数据上重试，以遵守一份数据只验一个假设的原则。触发本假设的 USO 2026-12-15 个例本身不计入样本。上线前还需在隔离副本中跑 tests 全量通过，并用 USO 12-15 日志重放，确认结果从 WATCH_BUY_PROBE 变为 HOLD。",
+      "risk": "可能错过下降趋势中的 V 形反转。但回测会显式衡量 A 组的收益分布，只有两期 A 组都更差才上线。trend 和 ma_stack 字段有数据质量问题（当前有 16 个 critical 文件），可能导致误拦或漏拦；字段缺失时维持原行为，并与提案 1 的矛盾留痕交叉核对。本改动属于交易路径（claude_gate），合并前必须得到系统所有者在对话中的明确同意。",
+      "effort": "M",
+      "created_at": "2026-12-16T08:49:11+00:00",
+      "evidence": [
+        "claude_gate.py:417-446：_sim_active_probe 的拦截条件只有 price/stop 是否有效、stop_distance>0.18、extended_chase_signals>=2，没有检查趋势和均线排列",
+        "2026-12-15 USO：Claude HOLD（demoted_from=WATCH_BUY），理由是 trend=down、ma_stack=bear、ADX 36.8 强趋势；但最终信号仍为“🟠 主动试探仓 依据:sim_active_probe_after_claude_veto”",
+        "卖出复盘中 28/30 为机械止损。若试探仓在强下降趋势中入场，被止损是可以预见的结果，属于入场质量问题",
+        "已有的 EVO-20261118-1（扩大覆盖面）、EVO-20261122-1 和 EVO-20261129-2（live tracker 与共识态细分）都没有按趋势状态拦截"
+      ],
+      "change": {
+        "files": [
+          "agents/claude_gate.py",
+          "agents/_backtest_probe_entry_gate.py",
+          "agents/tests/test_probe_veto_gate_consensus.py"
+        ],
+        "description": "第一阶段只做研究：在 _backtest_probe_entry_gate.py 中新增一个预注册假设 H_trend_contradiction。检验通过并经系统所有者明确同意后，进入第二阶段：在 _sim_active_probe 的 chase 检查之后加一条判断，market.trend=='down' 且 market.ma_stack=='bear' 时返回 None，并输出 logger.warning 留痕。字段缺失时维持现有行为，不拦截，避免数据缺陷导致静默改变行为。配置开关默认关闭，可一键回滚。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_backtest_probe_entry_gate.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_probe_veto_gate_consensus.py"
+        ],
+        "tests_after": 1925,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261216-1",
+      "title": "买入决策的“规则前提 vs 结构化指标字段”矛盾留痕与统计（只读诊断）",
+      "category": "research",
+      "status": "ready_for_review",
+      "problem": "规则引擎输出的买入理由（如 'uptrend + positive confluence'、'极强多头共振 ★★★'）与同一时刻市场数据里的 trend、ma_stack、MACD、PSAR 字段可能直接矛盾，但目前没有任何地方把这种矛盾记录下来或做统计。复盘只能在事后逐笔发现，无法知道它是个例还是系统性问题。",
+      "logic": "先测量、后定规则。每条 BUY/WATCH_BUY 决策落盘时，额外记录一个 premise_consistency 字段：规则声称的前提（趋势方向、共振方向）、同时刻的 trend 和 ma_stack 实际值、二者是否矛盾，以及评分所用价格与实时价的偏离和数据时效。周报按标的和规则汇总矛盾率，并与已结束交易的结果（是否止损、10 日收益）交叉对照。这一步只增加留痕，不改变任何买卖行为。它为提案 2 提供样本，也能判断 USO 这类情况是个例还是系统性问题。",
+      "bloomberg_ref": "告警与工作流（决策留痕）+ BQuant 研究→上线的可审计证据链",
+      "test_plan": "在隔离副本中运行：① 单元测试：构造 trend=down、ma_stack=bear 加 BUY 的样例，断言 contradiction=True；构造一致的样例断言为 False；字段缺失时断言记为 unknown 且不抛异常。② 回归测试：对同一批输入，改动前后 decision 的 action、score、stop_ref 必须逐字段相同，以证明这是纯只读改动。③ 用 2026-12-15 的 USO 日志重放，确认能复现矛盾标记。",
+      "risk": "低。只增加字段，不改变决策。主要风险是不同规则的前提文本格式不统一，导致解析不全；应用枚举字段而不是自然语言去匹配，解析失败时记为 unknown，不静默丢弃。",
+      "effort": "S",
+      "created_at": "2026-12-16T08:49:11+00:00",
+      "evidence": [
+        "2026-12-15 05:48 日志：US.USO 规则理由为 'uptrend + positive confluence'，但 trend=down、ma_stack=bear（MA20 138.85 < MA50 148.19）、日线均线交叉/MACD/PSAR 近期全部转空、ADX 36.8",
+        "卖出复盘中 USO 一笔写明“信号与价格存在明显不一致，规则仍基于 stale 158.17 评分”",
+        "INTC 一笔在 RSI 21、%B -0.23 时被规则标为“极强多头共振 ★★★”；NXPI 一笔写明“决策时段短线信号自相矛盾”",
+        "28/30 笔为机械止损、21/30 笔判为难判断，说明问题主要出在入场端的证据质量，而不是退出端"
+      ],
+      "change": {
+        "files": [
+          "agents/decision_agent.py",
+          "agents/_trade_postmortem.py",
+          "agents/_weekly_backtest_review.py"
+        ],
+        "description": "decision_agent 输出 BUY 类决策时，在 decision dict 中追加只读字段 premise_consistency = {claimed_premise, trend, ma_stack, contradiction: bool, score_price, live_price, price_dev_pct, data_age_sec}，不参与评分和动作判断。_trade_postmortem 在止损复盘的入场链条（沿用 EVO-20261123-1 的 cross-link）里显示该字段。_weekly_backtest_review 增加一个汇总段：矛盾决策的数量和占比，以及矛盾组与非矛盾组的止损率对比，并且只做描述统计，不下结论。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_trade_postmortem.py",
+          "agents/_weekly_backtest_review.py",
+          "agents/decision_agent.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/__init__.py",
+          "agents/tests/test_premise_consistency.py"
+        ],
+        "tests_after": 1921,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261214-1",
+      "title": "止损成交偏离的分段拆解：止损线 → 规则评估价 → 下单时实时价 → 成交价（BTCA 实施落差，只读）",
+      "category": "research",
+      "status": "ready_for_review",
+      "problem": "复盘里多次写到“成交价低于止损线，原因无法归因”“ref 与 live 偏离未拆解”。EVO-20261115-2 只给出总偏离的分位基线，没有拆开看偏离出在哪一段，所以无法判断该修数据时效、修执行，还是属于正常跳空。",
+      "logic": "把总偏离拆成四段：① 评估时效段（规则评估所用价格的时间戳和年龄，相对决策时刻）；② 跳空段（前收盘或上一根 bar 到开盘或下单时刻）；③ 报价延迟段（评估价到下单瞬间 live quote）；④ 执行滑点段（live quote 到 fill）。各段相加必须等于总偏离。拆开以后，后续是改数据源、改下单方式，还是确认属于不可控跳空，都有数据可依。只读诊断，不改任何交易规则。",
+      "bloomberg_ref": "BTCA：Implementation Shortfall 分解（delay cost / market impact / timing cost）",
+      "test_plan": "只读诊断，不涉及交易规则。验收标准事先写定：(1) 用历史 30 笔卖出回放，四段之和与总偏离的误差 ≤1bp，或明确标为 missing；(2) TQQQ、NVDA、GLD、NXPI、MPWR、USO 这 6 笔都能输出拆解，或给出缺失字段清单；(3) 单测覆盖跳空、零延迟、缺 quote 三种构造样本；(4) diff 中不出现交易路径文件（paper_trader、decision_agent、orchestrator、claude_gate、config）。测试只在隔离副本中运行。",
+      "risk": "历史上可能没有存下单时刻的 live quote，早期样本会大面积 missing。只影响诊断覆盖率，不影响交易。",
+      "effort": "M",
+      "created_at": "2026-12-14T08:43:43+00:00",
+      "evidence": [
+        "TQQQ: 执行质量及止损线以下成交的原因无法精确归因",
+        "NVDA/GLD: 止损线到成交价的偏离成因材料不足",
+        "NXPI: ref $249.81 vs live $251.52 (+0.68%) 的偏离未拆成跳空、窗口延迟和执行三部分",
+        "USO: 规则仍按 stale 158.17 评分；MSFT: 非实时价格；MPWR: 价格和执行数据不一致",
+        "30 笔中 21 笔“难判断”，其中执行和价格偏离是最常见的缺失维度"
+      ],
+      "change": {
+        "files": [
+          "agents/trade_postmortem.py",
+          "agents/execution_analytics.py",
+          "agents/fill_ledger.py"
+        ],
+        "description": "在 execution_analytics 中新增 decompose_stop_shortfall(trade)，读取 fill_ledger 的成交时间和价格、卖出快照里的评估价及时间戳、下单时 live quote 和前收盘价，输出四段 bps 值、各段价格的数据年龄，以及 stale_eval_price 标记（评估价年龄超过阈值）。trade_postmortem 在止损复盘中加入“偏离拆解”区块，周报汇总各段的中位数和 P90。缺字段时显式标注 missing，不插值。不碰 paper_trader、decision_agent、stop_line_guard。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/execution_analytics.py",
+          "agents/fill_ledger.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_stop_shortfall_decomposition.py",
+          "agents/trade_postmortem.py"
+        ],
+        "tests_after": 1913,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261213-2",
+      "title": "“浮盈达到 1R 后把止损上移到保本”收紧规则的预注册 OOS 检验（只收紧止损，不放松）",
+      "category": "trading",
+      "status": "proposed",
+      "problem": "28/30 笔出场都是机械止损。复盘里多次提到 MPWR 等标的的止损锚在冲高收盘价上，以及“机械退出”的问题。现在没人知道这些被止损的仓位在止损前是否曾经有过像样的浮盈（MFE）。如果相当一部分曾浮盈 ≥1R 后又回吐到止损，问题出在“盈利保护”缺位，而不是止损太紧。按 feedback_stop_distance 的结论，trail_8 已是局部最优，放宽止损会显著恶化，所以只考虑收紧方向。",
+      "logic": "第一步只读：统计 30 笔止损交易的 MFE（以入场到初始止损的距离为 1R）。只有当 MFE≥1R 的比例 ≥30% 时才进入第二步，否则直接结束，不立规则。第二步，规则定义写死：持仓 MFE 首次 ≥1R 后，止损价 = max(现行 trail_8 止损价, 入场价)。这条规则只会把止损上移，永远不会下移，不放松任何现有止损。逻辑是：已证明方向正确的仓位，不应再让它亏回本金。",
+      "bloomberg_ref": "BQuant（预注册研究→上线流程）+ PORT（按出场类型的业绩归因）",
+      "test_plan": "预注册（开跑前写入 backtest_verdicts，之后不得修改）：标的池为现有 universe，信号用现行入场逻辑。训练期 2018-01 至 2022-12，样本外 2023-01 至 2025-12（此前没有在这段数据上做过保本类假设的挖掘）。对照组为现行 trail_8，实验组为 trail_8 + 1R 保本。通过条件必须同时满足：(a) 两期每笔平均收益都 ≥ 对照组；(b) 两期中位数收益都 ≥ 对照组；(c) 两期最大回撤都不劣于对照组；(d) 两期方向一致。任一条不满足就判 failed，不上线，也不得改阈值（如 0.8R/1.5R）重跑同一批数据。",
+      "risk": "保本止损可能在强趋势早期的正常回撤中提前出场，降低大赢家的贡献。这一点由检验条件 (a)(b) 兜底。回测用日 K，可能低估盘中触发频率。不涉及现金纪律和组合风控门。",
+      "effort": "M",
+      "created_at": "2026-12-13T08:43:50+00:00",
+      "evidence": [
+        "卖出复盘中：强制调仓·机械止损 28 笔，信号卖出 2 笔",
+        "MPWR：'止损参考的是单日冲高后的收盘价'",
+        "NXPI：'尾随止损是单一维度规则'",
+        "既有回测结论（stop distance 回测）：加宽止损显著恶化，问题在信号质量和盈利保护，不在止损距离"
+      ],
+      "change": {
+        "files": [
+          "agents/_backtest_stop_distance.py",
+          "agents/backtest_engine.py"
+        ],
+        "description": "第一阶段只新增回测脚本参数和 MFE 统计，不改 paper_trader 和 stop_line_guard。只有检验通过、且用户在对话中明确同意后，才另开 PR 接入交易路径。"
+      }
+    },
+    {
+      "id": "EVO-20261213-1",
+      "title": "止损样本 × 入场/持仓期间数据质量状态的交叉对照（只读诊断）",
+      "category": "research",
+      "status": "merged",
+      "problem": "数据质量长期处于 critical（17/36），卖出复盘里也多次出现“信号基于旧价格”“价格和执行数据不一致”。但目前没人回答过：被止损的仓位，入场时或持仓期间读到的信号文件是不是正处在 critical 或 stale 状态？如果是，止损的一部分原因其实是“用坏数据开了仓”，问题在数据管道，不在止损规则。",
+      "logic": "只读归因，不改任何交易规则。对每笔止损交易，取入场时刻和持仓期间该标的信号文件的 data_quality 状态和 issue code（如 stale_price、missing_timestamp），分成四组：入场时 critical / 入场时 ok 但持仓期间转 critical / 全程 ok / 无记录。分别统计 hindsight_verdict 分布和止损成交偏离。如果“入场时 critical”的组不为空，说明 allow_new_risk 门有绕过路径，应另开提案修复。如果止损集中在“持仓期间转 critical”这一组，说明数据缺陷修复应优先处理持仓标的。",
+      "bloomberg_ref": "告警与工作流（决策留痕）+ BQuant（数据血缘与可复现）",
+      "test_plan": "单元测试用合成审计记录覆盖四个分组和“无记录”边界。在隔离副本上对现有 30 笔复盘回放，确认输出字段完整、对现有复盘结论零改动。验收标准：每笔止损都能归入唯一分组，无记录的比例要单独列出。",
+      "risk": "历史审计记录如果粒度不够（只有每日快照），“持仓期间转 critical”的时间点会有误差，需在输出里注明粒度。属于只读改动，不影响交易。",
+      "effort": "S",
+      "created_at": "2026-12-13T08:43:50+00:00",
+      "evidence": [
+        "数据质量 status=critical，critical_files=17，warning_files=1，checked_files=36",
+        "USO 复盘：'信号与价格存在明显不一致，规则仍基于 stale 158.17 评分'",
+        "MPWR 复盘：'价格和执行数据不一致'；MSFT 复盘：'日线信号滞后 + 非实时价格'",
+        "data_quality.py 已有 allow_new_risk = status != 'critical'。但还没有统计核对过：历史上这些止损仓位开仓时，这道门是否真的生效（或者数据是否在开仓后才变坏）"
+      ],
+      "change": {
+        "files": [
+          "agents/data_quality.py",
+          "agents/trade_postmortem.py"
+        ],
+        "description": "在 data_quality.py 新增只读函数：按 (ticker, 时间窗口) 回放历史审计记录，返回状态时间线。trade_postmortem.py 在每笔止损复盘中增加一个“数据质量时间线”字段，周报按上面四组汇总。不改 allow_new_risk，不改任何交易路径。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/data_quality.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_dq_stop_timeline.py",
+          "agents/trade_postmortem.py"
+        ],
+        "tests_after": 1903,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261210-2",
+      "title": "入场端「与现有持仓同向集中度」收紧门的预注册 OOS 检验（只收紧入场，不动止损和现金纪律）",
+      "category": "trading",
+      "status": "blocked",
+      "problem": "28/30 的卖出是机械止损，而且集中在半导体和科技方向（NVDA、MPWR、NXPI、INTC、TQQQ、MSFT、SOXL）。止损本身是执行纪律，不应该放松。但如果入场时已经持有多只高相关仓位，一次板块回撤就会同时触发多笔止损，组合层面的回撤和成交冲击都会被放大。现在的组合风控门看的是仓位和现金，没有看新仓位和现有持仓的收益相关性。",
+      "logic": "假设：新标的与现有持仓 60 日收益加权平均相关性越高，组合越容易出现一批止损同时触发。入场时如果加权相关性 ≥0.70，并且新仓位会让同一板块的持仓权重超过 40%，就跳过这笔入场（只跳过，不加仓、不换仓）。这条规则只会让系统更保守，不涉及放松止损、现金纪律或风控门。前提条件：开发前先读 EVO-20261206-1 的结论，如果它显示止损聚集与共同因子无关，本提案直接作废，不做检验。",
+      "bloomberg_ref": "PORT / MARS：组合相关性与集中度约束（ex-ante 集中度检查）",
+      "test_plan": "预注册，参数在开发前写死，不允许调参：相关性窗口 60 日，相关性阈值 0.70，板块权重上限 40%，板块分类用现有 sector_regime 映射。训练期为 2019-01-01 至 2023-12-31，样本外为 2024-01-01 至 2026-06-30。主指标：(1) 组合最大回撤；(2) 5 个交易日内出现 ≥3 笔止损的“聚集事件”次数。护栏指标：总收益和 Sharpe。通过标准：两期都满足最大回撤相对下降 ≥10%，聚集事件次数下降，Sharpe 下降不超过 0.05，总收益不低于基线的 90%；两期方向必须一致才算通过。任一期不满足就判 failed，结论落盘，不上线。同一批数据只检验这一个假设，failed 后不得换阈值重测。",
+      "risk": "中。门槛可能挡掉强趋势行情中板块轮动带来的收益，所以设了总收益护栏。第一阶段只读，没有交易风险。被跳过的入场可能让现金暂时闲置，但这不违反现金纪律。",
+      "effort": "M",
+      "created_at": "2026-12-10T08:33:48+00:00",
+      "evidence": [
+        "卖出复盘中机械止损占 28/30",
+        "被止损的标的大多属于半导体和科技：NVDA、MPWR、NXPI、INTC、TQQQ、MSFT",
+        "MPWR 和 NXPI 复盘都提到“分不清是个股原因还是板块原因”，“未结合板块相对强弱”",
+        "EVO-20261206-1（止损时间聚集与共同因子归因）已 merged，但还没有把结论转成入场端的验证"
+      ],
+      "change": {
+        "files": [
+          "agents/portfolio_analytics.py",
+          "agents/_backtest_rebalance.py",
+          "agents/backtest_verdicts.py"
+        ],
+        "description": "第一阶段只做研究：在 portfolio_analytics 中增加只读函数，计算候选标的与现有持仓的 60 日加权相关性和板块权重；新建回测脚本，对历史入场做“有门槛 / 无门槛”对照重放，verdict 写入 backtest_verdicts。第一阶段不改 decision_agent、paper_trader、config。检验通过后另起提案，接入交易路径，并需要用户在对话中明确同意。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_backtest_entry_concentration.py",
+          "agents/portfolio_analytics.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_entry_concentration.py"
+        ],
+        "tests_after": 1916,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261210-1",
+      "title": "webui.py:2461 非美符号 404 的后缀映射修正（台湾上柜股用 .TWO）+ 404 负缓存",
+      "category": "infra",
+      "status": "merged",
+      "problem": "EVO-20261207-1 已把非美符号的 Yahoo 请求收口到一个入口，并且能记下调用方。但 12-10 的日志显示，webui 仍在请求 6488.TW 和 3688.T，并返回 404。这说明修复只让调用方可追踪，没有解决错误的符号本身。webui 每次刷新都会重新请求，日志噪声会持续，也会拖慢页面。",
+      "logic": "符号后缀错了，重试多少次都是 404。应该在统一入口里按交易所把符号映射到正确后缀（台湾上市用 .TW、上柜用 .TWO；日股 .T 先核实代码是否已变更或退市）。映射后仍 404 的符号放进带过期时间的负缓存，只在第一次失败时告警一次，之后不再请求。",
+      "bloomberg_ref": "无直接对应；接近 Bloomberg 的证券主数据管理（ticker 与交易所后缀标准化）",
+      "test_plan": "在隔离副本中：a) 单元测试覆盖 6488 解析为 6488.TWO、2330 解析为 2330.TW、3688 解析为 3688.T（或标记为已核实不可用）；b) mock Yahoo 返回 404，断言 24h 内同一符号只发 1 次请求；c) 在隔离 webui 上加载页面 3 次后 grep 日志，6488/3688 相关 404 应 ≤1 条；d) 上线后连续 2 个交易日，log_watch 中 caller=webui 的 yahoo404 条数为 0 或只有首次告警。",
+      "risk": "低。后缀映射如果写错，会让原本正常的台股请求失败，需要用 registry 中现有全部 .TW 符号做回归测试。负缓存可能掩盖暂时性故障，因此 TTL 限制为 24h，并在 dashboard 显示被缓存的符号。",
+      "effort": "S",
+      "created_at": "2026-12-10T08:33:48+00:00",
+      "evidence": [
+        "2026-12-10 11:04:52 yahoo404 symbol=6488.TW caller=webui site=webui.py:2461",
+        "2026-12-10 11:05:01 yahoo404 symbol=3688.T caller=webui site=webui.py:2461",
+        "6488（环球晶）是台湾上柜（TPEx）股票，Yahoo 上的后缀应为 .TWO，不是 .TW。这是推测的根因，开发时需先核实",
+        "EVO-20261122-2 和 EVO-20261126-1 都已 merged，同类报错仍出现，说明还有残留路径没修到"
+      ],
+      "change": {
+        "files": [
+          "agents/webui.py",
+          "agents/instrument_registry.py",
+          "agents/data_feeds.py"
+        ],
+        "description": "1) 在 instrument_registry 增加台湾上市/上柜的交易所字段和 Yahoo 后缀映射，webui.py:2461 改为通过 registry 解析符号，不再自己拼后缀；2) 在统一 Yahoo 入口加 404 负缓存（24h TTL，落盘），过期前不再请求同一符号；3) 负缓存命中时，webui 显示“数据源无此符号”，不静默留空。只涉及展示和数据路由，不碰交易路径。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_data_source_health.py",
+          "agents/data_feeds.py",
+          "agents/instrument_registry.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_datasource_routing.py",
+          "agents/tests/test_yahoo_404_negcache.py",
+          "agents/webui.py"
+        ],
+        "tests_after": 1891,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261209-2",
+      "title": "入场“追高延伸度”过滤的预注册 OOS 检验（只收紧入场，不动止损）",
+      "category": "trading",
+      "status": "blocked",
+      "problem": "30 笔卖出里 28 笔是机械止损。复盘提到 MPWR 的止损锚在单日冲高收盘，NXPI 决策时短线信号自相矛盾，说明有相当一部分仓位是在短期过度延伸的位置建的，买入后很快回撤到 trail 线。过去的回测已经证明 trail_8 在本地最优、加宽止损会恶化，问题出在信号质量，而不在止损。但目前所有提案都集中在卖出端的诊断，还没有一条针对“入场时延伸度”的可检验假设。",
+      "logic": "假设只有一个，事先写死：入场日收盘价相对 20 日均线的延伸超过 k×ATR20（k 事先定为 2.0，不做调参）时，买入后 10 个交易日内触发 trail_8 止损的概率更高，平均收益更低。如果成立，就在 decision_agent 的买入路径上，对延伸度超过阈值的标的推迟入场（改为 WATCH，等回到阈值以下再评估）。这只收紧入场，不改止损、仓位上限、现金纪律和风控门，也不针对任何个股。",
+      "bloomberg_ref": "EQS 多条件筛选回测 + BQuant 预注册研究→上线流程",
+      "test_plan": "预注册协议在开发前提交并留 hash：样本是系统全部历史 BUY 信号（不限 probe），按策略规则重放；训练期为 2018-01-01~2022-12-31，样本外为 2023-01-01~2026-06-30，不用 2026-07 以后的复盘样本，避免和本次复盘的数据重复挖掘。分组为 ext>2.0 ATR 和 ext≤2.0 ATR。指标：(a) 10 日内 trail_8 止损触发率，(b) 持有至退出的平均收益和中位收益。通过标准（两期都必须满足）：高延伸组止损率比低延伸组高 ≥8pp，平均收益和中位收益都更低，且高延伸组每期 N≥40；同时过滤后整体组合的收益/回撤不低于基线（memory 里“新版 ≥ 旧版”的要求）。任一期方向不一致或 N 不足，就判 fail，不上线，也不换 k 或换窗口重试。",
+      "risk": "中。即使检验通过，强趋势里也可能错过主升段（和“追高强趋势”的偏好有冲突），所以把收益不低于基线列为硬性标准。k 只取一个值，避免数据挖掘。",
+      "effort": "M",
+      "created_at": "2026-12-09T08:28:56+00:00",
+      "evidence": [
+        "卖出复盘 nature：强制调仓·机械止损 28/30",
+        "MPWR limitation：“止损参考的是单日冲高后的收盘价”，说明入场附近出现过单日冲高",
+        "NXPI limitation：“决策时段短线信号自相矛盾”",
+        "_backtest_stop_distance 结论（memory）：trail_8 已本地最优，加宽 stop 显著恶化；应把 thesis 编码为 hard filter，而不是调 stop",
+        "EVO-20261206-2 已经在统计“锚点为单日冲高收盘”的占比，可以作为本假设的先验依据（但不能用同一批样本再做检验）"
+      ],
+      "change": {
+        "files": [
+          "agents/_backtest_entry_extension_preregistered.py",
+          "agents/backtest_verdicts.py"
+        ],
+        "description": "第一阶段只新建只读回测脚本，结论写入 signals/backtest_verdicts/，不碰 decision_agent/strategy_engine/paper_trader。检验通过后，再单独提交改 decision_agent 的交易提案，届时需要所有者在对话里批准。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_backtest_entry_extension_preregistered.py",
+          "agents/auto_rebalance.py",
+          "agents/backtest_verdicts.py",
+          "agents/bond_monitor.py",
+          "agents/claude_gate.py",
+          "agents/dashboard.html",
+          "agents/data_feeds.py",
+          "agents/data_quality.py",
+          "agents/decision_agent.py",
+          "agents/execution_analytics.py",
+          "agents/fill_ledger.py",
+          "agents/instrument_registry.py",
+          "agents/orchestrator.py",
+          "agents/paper_trader.py",
+          "agents/portfolio_analytics.py",
+          "agents/qwp_research.py",
+          "agents/regime_today.py",
+          "agents/research_validation.py",
+          "agents/run.bat",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_bank_and_peer_inputs.py",
+          "agents/tests/test_cash_discipline.py",
+          "agents/tests/test_claude_revision.py",
+          "agents/tests/test_common_exposure_research.py",
+          "agents/tests/test_datasource_routing.py",
+          "agents/tests/test_earnings_calendar.py",
+          "agents/tests/test_entry_extension_preregistered.py",
+          "agents/tests/test_evo_20261106_1_unknown_fallback_research.py",
+          "agents/tests/test_freshness_shadow.py",
+          "agents/tests/test_qwp_research.py",
+          "agents/tests/test_rebalance_goes_through_place.py",
+          "agents/tests/test_rebalance_safety_20261212.py",
+          "agents/tests/test_research_boundaries_20261212.py",
+          "agents/tests/test_review_evidence.py",
+          "agents/tests/test_trade_postmortem.py",
+          "agents/trade_postmortem.py",
+          "agents/webui.py"
+        ],
+        "tests_after": 1801,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261209-1",
+      "title": "KBE/SPY 银行压力输入拉取失败时不再静默降级：显式标记缺失、告警，并接入统一数据入口",
+      "category": "infra",
+      "status": "developing",
+      "problem": "bond_monitor.py 第 708-729 行直接调用 yf.Ticker(\"KBE\")，出错时 except: pass 吞掉，macro_context 里就不会写 kbe_spy_20d_delta_pct。auto_rebalance._liquidity_crisis_level（第 118 行）和 _EVENT_TRIGGERS 里的 bank_panic（第 168 行）把这个缺失当成“正常、0 级”处理。结果是流动性风控门的三项输入之一失效了，却没有任何告警。这等于在不知情的情况下放松了组合风控门，和现金/风控纪律相冲突。",
+      "logic": "风控门的输入缺失时，不能默认当作“没有风险”。只做三件事：(1) KBE/SPY 的拉取改走项目统一的数据入口（复用 data_feeds 或 EVO-20261207-1 的入口；有 moomoo 行情时优先 moomoo，失败再回退 Yahoo），并重试一次；(2) 失败时在 macro_context 写入 kbe_spy_status=\"missing\" 和失败原因/时间戳，log 打 WARN，并在 data_quality 和 dashboard banner 上显示“流动性风控门输入不完整 (1/3 缺失)”；(3) _liquidity_crisis_level 的 triggers 列表里列出缺失项，方便留痕。KBE 的阈值、档位、倍率和触发逻辑都不改，缺失时也不自动加码防御，只做显式告警。所以这一条不修改交易规则，不需要回测检验。",
+      "bloomberg_ref": "告警与工作流（数据断供告警）/ MARS 风险模型的输入完整性检查",
+      "test_plan": "在隔离副本中运行：(1) mock KBE 拉取抛异常和返回空表两种情况，断言 macro_context 含 kbe_spy_status=missing、log 有 WARN、data_quality 报出缺失项；(2) mock 正常数据（-2/-4/-7/-11%），断言 level 和 bank_panic 触发结果与改动前逐一相同（回归对比，保证阈值行为不变）；(3) 对过去 60 天的 bond_monitor 缓存回放，计划输出（rebalance_plan）与改动前 diff 为空。",
+      "risk": "低。行为上只多了告警和字段。如果统一入口拿到的 KBE 数据源和 Yahoo 有差异，KBE/SPY 数值可能有细微变化，需要在 (3) 的回放里确认等级没有翻档。",
+      "effort": "S",
+      "created_at": "2026-12-09T08:28:56+00:00",
+      "evidence": [
+        "日志 2026-12-09 07:33:12: \"$KBE: possibly delisted; no price data found (period=45d) (Yahoo error = Request Failed)\"",
+        "bond_monitor.py:711-729: 直连 yfinance，异常时 `pass  # KBE/SPY 拉取失败, 静默降级`",
+        "auto_rebalance.py:118-125: kbe 为 None 时整段跳过；auto_rebalance.py:168: `(mc.get(\"kbe_spy_20d_delta_pct\") or 0) <= -10`，缺失值按 0 处理，永远不会触发",
+        "数据质量 status=critical (17/36 critical)，但 KBE 这个风控门输入的缺失不一定能被文件级检查发现",
+        "EVO-20261207-1 只把非美符号的 Yahoo 请求收口到了单一入口，KBE 是美股 ETF，没有覆盖到"
+      ],
+      "change": {
+        "files": [
+          "agents/bond_monitor.py",
+          "agents/auto_rebalance.py",
+          "agents/data_quality.py"
+        ],
+        "description": "bond_monitor：KBE/SPY 的拉取改走统一数据入口，失败时写 kbe_spy_status/kbe_spy_error，不再 pass；auto_rebalance：_liquidity_crisis_level 的返回值增加 missing_inputs 列表（只用于展示和留痕，不参与等级计算）；data_quality：新增“风控门输入完整性”检查项。auto_rebalance 在交易路径上，合并前需要所有者在对话里明确同意。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/auto_rebalance.py",
+          "agents/bond_monitor.py",
+          "agents/data_quality.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_kbe_spy_missing_input.py"
+        ],
+        "tests_after": 1798,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261207-1",
+      "title": "非美符号 Yahoo 请求收口到单一入口，并在 404 时记录调用方 (修复 EVO-20261122-2/20261126-1 之后仍在报错的问题)",
+      "category": "infra",
+      "status": "merged",
+      "problem": "EVO-20261122-2（路由修正）和 EVO-20261126-1（残余调用链核验）都已合并，但 2026-12-07 10:03:53 和 10:04:00 仍出现 3688.T、6488.TW 的 quoteSummary 404。说明现有拦截没有覆盖所有调用方，报错重复出现，也在消耗数据质量告警的可信度。",
+      "logic": "根因不是路由表写错，而是守卫要靠调用方自觉。做法：在 data_feeds 里提供唯一的 safe_yf_ticker(sym, caller=...)，非美或已退役符号直接返回 None，并写一条 routing_error 事件。对 Yahoo 404 加一个异常钩子，记录调用栈最外层的 agents 模块名，下次再报错时能直接定位到文件。再加一条静态测试：生产模块（非 _backtest_*、非 tests）禁止新增裸 yf.Ticker 调用，现存的列入白名单逐步迁移。只改数据入口，不碰任何交易规则。",
+      "bloomberg_ref": "告警与工作流：数据源健康监控与告警归档（类似 BBG 数据 entitlement/ticker 校验集中在入口层）",
+      "test_plan": "在隔离副本中跑现有 502+ 测试，并新增：(a) safe_yf_ticker 对 3688.T/6488.TW/JP.3688 返回 None 并留下事件；(b) 静态扫描测试在新增裸调用时失败；(c) 回放 12-07 的触发流程，确认 404 消失，且 usd_theme 输出与修改前的字段对比不变或只多出缺失标注。上线后观察 5 个交易日，日志里 3688.T/6488.TW 404 = 0 才算完成。",
+      "risk": "低。只读数据路径；迁移漏掉的调用方行为不变；白名单可逐步收紧。需要确认 usd_theme 的亚洲指数口径（^N225 等指数符号）不会被误判为非美股票而拦截，测试里要覆盖。",
+      "effort": "S",
+      "created_at": "2026-12-07T08:29:16+00:00",
+      "evidence": [
+        "日志 2026-12-07 10:03:53 / 10:04:00: Quote not found for symbol 3688.T / 6488.TW",
+        "data_feeds.py:31 已有 is_yahoo_safe()，_data_source_health.py 有 is_retired()，moomoo_pool.py:62 也写明“调用方应主动跳过”。三处都是调用方自己选择是否检查，没有强制",
+        "grep 显示 agents 下有 56 个文件直接 yf.Ticker(...)，包括 webui.py、usd_theme.py、regime_today.py、pca_sox.py、nightwatch.py、market_outlook.py 等，大多数没有经过 is_yahoo_safe",
+        "tests/test_datasource_routing.py 和 test_404_route_audit.py 只测守卫函数本身，没有测“所有调用方都经过守卫”",
+        "交易主线（usd_theme，读 N225/KOSPI/EWJ 等非美数据）和 pca_sox 都会读到这类符号，404 可能让相关字段静默缺失"
+      ],
+      "change": {
+        "files": [
+          "agents/data_feeds.py",
+          "agents/_data_source_health.py",
+          "agents/_log_watch.py",
+          "agents/tests/test_datasource_routing.py"
+        ],
+        "description": "1) data_feeds 新增 safe_yf_ticker() 单一入口，并在 404 时记录 caller；2) _log_watch 解析 404 时附上 caller 字段，同一 symbol 在修复合并后再次出现就标为 regression；3) 新增静态扫描测试（AST 扫描生产模块里的 yf.Ticker 调用，对照白名单）；4) 第一批只迁移日志定位到的调用方，以及 usd_theme / pca_sox / regime_today 这几个非美数据读取方。不改 paper_trader / decision_agent / orchestrator。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_data_source_health.py",
+          "agents/_log_watch.py",
+          "agents/data_feeds.py",
+          "agents/notifier.py",
+          "agents/pca_sox.py",
+          "agents/regime_today.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/__init__.py",
+          "agents/tests/test_datasource_routing.py",
+          "agents/usd_theme.py"
+        ],
+        "tests_after": 1778,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261206-2",
+      "title": "止损复盘中区分'参考价锚点类型'并统计锚点为单日冲高收盘的占比（只读诊断）",
+      "category": "research",
+      "status": "merged",
+      "problem": "MPWR 的复盘指出，尾随止损的参考价取自单日冲高后的收盘价；NXPI 的 ref 价与 live 价有偏离，原因不明。现在复盘不记录尾随止损的锚点是在什么价格形态下确立的，所以无法判断'锚在异常冲高日'是偶发还是系统性现象。这项诊断只回答这个问题，不改止损。",
+      "logic": "对每笔尾随止损，记录锚点（最高收盘价）出现的日期，以及该日的形态特征：当日涨幅相对 20 日 ATR 的倍数、次日回吐比例、当日成交量分位，并给锚点打标签（spike_anchor / trend_anchor）。然后统计两类锚点的止损事后 T+5/T+10 表现分布，复用 EVO-20261111-2 的口径。本提案只出描述性报告。若之后要据此改变锚点定义，必须另立预注册提案，并满足三条：变体只能让止损同等或更紧，不得放宽；必须使用未接触过的 OOS 数据（遵守 data snooping 记忆）；训练期与样本外方向一致才算通过。",
+      "bloomberg_ref": "BTCA 执行质量拆解 + 告警与工作流（决策留痕）",
+      "test_plan": "这是只读诊断，验收为数据正确性：(1) 在隔离副本中用全量历史尾随止损回填，人工核对 MPWR、NXPI 两例的锚点日期与 stop_line_guard 记录一致；(2) spike_anchor 的阈值（涨幅 ≥2×ATR 且次日回吐 ≥50%）在开发前写死，不根据结果回调；(3) 单测覆盖锚点为建仓价（尚未上移）的边界；(4) stop_line_guard 的现有测试结果逐字节不变，以证明没有改动行为。",
+      "risk": "风险低：只读。需要防范的是复盘看到 spike_anchor 后被当成放松止损的理由，所以报告里固定加一句'本字段为描述性统计，不构成放宽止损依据'，与 EVO-20261129-1 的做法一致。",
+      "effort": "S",
+      "created_at": "2026-12-06T08:23:54+00:00",
+      "evidence": [
+        "MPWR 局限：'规则太机械：止损参考的是单日冲高后的收盘价'",
+        "NXPI 局限：'ref $249.81 vs live $251.52 (+0.68%) 的价格偏离未在材料中拆解'",
+        "USO 局限：'规则仍基于 stale 158.17 评分'，说明复盘中的参考价来源本身需要留痕",
+        "EVO-20261105-2 分解的是触发到成交的时序价差，没有记录锚点在何时、在什么形态下确立"
+      ],
+      "change": {
+        "files": [
+          "agents/trade_postmortem.py",
+          "agents/stop_line_guard.py"
+        ],
+        "description": "在 trade_postmortem 中新增 anchor_profile 字段，内容为锚点日期、涨幅/ATR 倍数、次日回吐、量能分位和标签；锚点数据从 stop_line_guard 已有的状态里只读取出，不改其逻辑。周报 _weekly_backtest_review 汇总 spike_anchor 的占比。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_weekly_backtest_review.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_anchor_profile.py",
+          "agents/trade_postmortem.py"
+        ],
+        "tests_after": 1769,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261206-1",
+      "title": "止损事件的时间聚集与共同因子归因研究（组合层面，只读）",
+      "category": "research",
+      "status": "merged",
+      "problem": "28 笔机械止损都是逐笔复盘，没人看过是否有多笔在相邻几天里被同一个因子（SOX/半导体、纳指 beta、美元）一起触发。如果是，问题出在建仓时组合的隐性因子集中，而不在单笔信号或止损参数。现有复盘因此只能写'分不清个股还是板块'。",
+      "logic": "只做描述性统计，不改任何交易规则。对历史上全部止损事件：(a) 按触发日期做 ±2 个交易日的聚类，统计同一窗口内的止损笔数、名义金额，以及它们在 NAV 中的合计占比；(b) 对每个聚类，用 pca_sox 的因子、SPY/QQQ beta、DXY 20d 变化，把同窗口的收益拆成共同因子和个股残差两部分；(c) 输出'共同因子主导的止损占比'。如果这个占比高，说明下一步该研究建仓时的因子集中度约束，那时再单独立预注册提案；如果低，就说明逐笔复盘的框架没问题。",
+      "bloomberg_ref": "PORT 业绩归因（因子/板块/个股拆分）+ MARS 相关性与集中度",
+      "test_plan": "这是只读研究，不涉及上线交易规则，所以不需要训练期/样本外的通过门槛。验收标准：(1) 在隔离副本中用全量历史止损重放，报告覆盖率 ≥95%（因子数据缺失的需逐条列出原因）；(2) 抽 3 个已知同日多笔止损的案例，人工核对聚类和拆分；(3) 单测覆盖空聚类、单笔聚类、因子缺失三种边界；(4) 现有 postmortem 测试全部通过，输出字段只增不改。",
+      "risk": "风险低：只读，不进决策链。主要风险是因子数据缺失时拆分不准，所以需要显式标注 coverage，不能静默填 0。样本量小（约 30 笔），结论只能作为下一步研究的方向，不能直接据此改规则。",
+      "effort": "M",
+      "created_at": "2026-12-06T08:23:54+00:00",
+      "evidence": [
+        "卖出复盘：28/30 为强制调仓·机械止损，21/30 判为'难判断'",
+        "MPWR 局限：'消息面材料不足，分不清是个股原因还是板块原因'",
+        "MSFT 局限：'消息面材料多与半导体/NVDA 相关，直接针对 MSFT 的 bearish 证据偏弱'",
+        "被止损标的中半导体/科技 beta 很密集：NVDA、NXPI、MPWR、INTC、TQQQ、MSFT",
+        "portfolio_analytics.py 已有 correlation_and_risk_contribution 和 benchmark_attribution，但只描述当前持仓，不回看已止损交易在触发时的组合状态",
+        "记忆：stop 距离回测表明 trail_8 已是本地最优，问题出在 signal/组合质量，不在 stop"
+      ],
+      "change": {
+        "files": [
+          "agents/stop_gap_research.py",
+          "agents/trade_postmortem.py"
+        ],
+        "description": "在 stop_gap_research 中新增只读函数 stop_cluster_attribution()：读取 fill_ledger 的止损成交、历史日 K 和 pca_sox 因子，输出 JSON 报告（聚类列表、每个聚类的因子/残差拆分、汇总占比）。trade_postmortem 对属于某个聚类的单笔止损加一行 banner，内容为'同窗口另有 N 笔止损，共同因子解释 X%'。不碰 decision_agent、paper_trader 或 config。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/stop_gap_research.py",
+          "agents/tests/test_stop_cluster_attribution.py",
+          "agents/trade_postmortem.py"
+        ],
+        "tests_after": 1760,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261203-2",
+      "title": "AI CLI 认证过期的恢复状态与降级留痕",
+      "category": "infra",
+      "status": "merged",
+      "problem": "主 CLI 的 OAuth 凭证过期触发了显式切换，但材料未展示恢复状态以及降级期间决策所用通道的完整留痕。",
+      "logic": "认证故障与交易信号质量不同，应让操作者能识别故障起止、实际使用的通道和恢复结果，以便追溯受影响的决策，并避免把切换成功等同于主通道已恢复。",
+      "bloomberg_ref": "告警与工作流",
+      "test_plan": "模拟 401、切换成功与失败、恢复成功及持续失败，核对状态转换和告警去重；检查日志不泄露凭证，且诊断故障不会阻塞现有交易或风险控制路径。",
+      "risk": "诊断和决策日志可能缺少共同关联标识；无法关联时应明确标记未知。",
+      "effort": "S",
+      "created_at": "2026-12-03T08:13:38+00:00",
+      "evidence": [
+        "2026-12-03 06:05:16 主 CLI 返回 401，日志称 OAuth access token 已过期，并已按显式策略切换。",
+        "模块目录已有 _ai_cli_diag.py、ai_channel_monitor.py 和 ai_cli_cooldown.py；仅凭文件名无法确认现有覆盖范围。"
+      ],
+      "change": {
+        "files": [
+          "agents/_ai_cli_diag.py",
+          "agents/ai_channel_monitor.py"
+        ],
+        "description": "先检查现有诊断和告警覆盖；仅补充缺失的认证过期状态、切换时间、实际通道、恢复检查结果及决策关联标识。告警不包含令牌或其他凭证，也不改变现有切换或交易规则。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_ai_cli_diag.py",
+          "agents/ai_channel_monitor.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/__init__.py",
+          "agents/tests/test_ai_auth_incident.py"
+        ],
+        "tests_after": 1751,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261203-1",
+      "title": "复核模拟账户止损保护核验失败的原因并补齐可审计结果",
+      "category": "infra",
+      "status": "merged",
+      "problem": "模拟止损订单报错后，现有只读监控无法从材料中证明相关持仓是否已有有效保护；此前针对实际覆盖的核验提案开发失败。",
+      "logic": "应先定位前次开发失败原因和现有监控的证据边界，再用账户持仓与券商侧实际有效订单做只读核对。配置存在或曾提交订单均不能单独证明持仓当前受到保护。",
+      "bloomberg_ref": "告警与工作流",
+      "test_plan": "使用脱敏样本验证有效保护、数量不足、订单失效、接口失败和时间不一致等情形；无法可靠匹配时必须显示无法判断。对照模拟账户快照人工核验，并确认不会产生交易指令；核验数据不可得时保留失败原因，不宣称覆盖。",
+      "risk": "券商接口可能无法提供足够及时或完整的订单状态；快照存在时间差，结果只能反映采样时可核实的状态。",
+      "effort": "M",
+      "created_at": "2026-12-03T08:13:38+00:00",
+      "evidence": [
+        "2026-12-02 日志记录 US.MPWR 的 STOP FAIL，原因为模拟交易不支持止损市价单。",
+        "EVO-20261105-1 的失败事件与配置状态只读监控已合并；EVO-20261202-1 的实际保护覆盖核验为 dev_failed。"
+      ],
+      "change": {
+        "files": [
+          "agents/_stop_fail_monitor.py",
+          "agents/_account_snapshot.py",
+          "agents/_broker_history_reconcile.py"
+        ],
+        "description": "先复核 EVO-20261202-1 的失败记录及现有接口能力；若可获得可靠的持仓与订单状态，则按账户、标的、数量、订单状态和采样时间输出覆盖、未覆盖或无法判断，并保留失败原因和证据来源。仅生成只读结果及告警，不自动下单或改变止损。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_account_snapshot.py",
+          "agents/_stop_fail_monitor.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_stop_protection_coverage.py"
+        ],
+        "tests_after": 1741,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261202-2",
+      "title": "追踪关键数据缺陷的修复与决策影响闭环",
+      "category": "infra",
+      "status": "merged",
+      "problem": "数据质量处于 critical，但仅凭文件数量无法判断缺陷是否持续、责任来源及修复后是否真正恢复；已有决策依赖影响梳理需要可验证的后续闭环。",
+      "logic": "复用已有字段审计和影响映射，按缺陷实例记录首次与最近出现时间、受影响字段和依赖、修复证据及重新检查结果，使缺陷能从发现追踪到验证关闭；不改变交易门槛。",
+      "bloomberg_ref": "告警与工作流",
+      "test_plan": "用持续异常、短暂恢复后复发、缺失检查结果和真正恢复的样例核对状态；确认缺少复检证据时不会标记为验证关闭。与现有报告并行比对，关闭新增汇总即可回滚。",
+      "risk": "若现有检查没有稳定的缺陷标识或历史记录，跨次关联可能不可靠，应显示未知而非推断已恢复。",
+      "effort": "M",
+      "created_at": "2026-12-02T08:13:40+00:00",
+      "evidence": [
+        "36 个检查文件中有 15 个 critical、1 个 warning，材料未给出具体缺陷、持续时间或修复状态。",
+        "USO 曾使用 stale 158.17 评分；EVO-20261112-2 已合并字段级新鲜度审计，EVO-20261126-2 已合并按决策依赖梳理 critical 影响范围。"
+      ],
+      "change": {
+        "files": [
+          "agents/data_quality.py",
+          "agents/_data_source_health.py"
+        ],
+        "description": "先核实现有闭环能力；对尚未覆盖的缺陷增加只读状态汇总，区分持续异常、已恢复待验证和验证关闭，并保留来源与检查时间。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/data_quality.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_defect_closure.py"
+        ],
+        "tests_after": 1712,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261202-1",
+      "title": "核对模拟账户止损失败后的实际保护覆盖",
+      "category": "infra",
+      "status": "blocked",
+      "problem": "模拟交易不支持止损市价单，现有监控能展示失败和保护配置状态，但材料没有证明失败后相关持仓实际获得了有效保护。",
+      "logic": "先将持仓、有效保护订单和失败事件按账户、标的及数量对账，明确实际保护覆盖及未知状态，为修复兼容性问题提供可核验依据；不改变止损或下单行为。",
+      "bloomberg_ref": "告警与工作流",
+      "test_plan": "使用模拟数据验证全覆盖、部分覆盖、重复订单、撤单、接口缺失及数据过期场景；未知数据不得显示为已保护。与现有监控并行核对样例，确认无交易副作用后启用；关闭该展示即可回滚。",
+      "risk": "订单状态可能延迟或不可获取，造成误报或无法确认；该提案只暴露缺口，不能自行补上保护，也不解除兼容性预检的阻塞。",
+      "effort": "M",
+      "created_at": "2026-12-02T08:13:40+00:00",
+      "evidence": [
+        "12 月 2 日 MPWR 报错：模拟交易不支持止损市价单。",
+        "EVO-20261105-1 已合并止损失败事件与保护配置状态只读监控；EVO-20261111-1 的订单类型兼容性预检仍处于 blocked。"
+      ],
+      "change": {
+        "files": [
+          "agents/_stop_fail_monitor.py",
+          "agents/_account_snapshot.py"
+        ],
+        "description": "在现有只读监控中增加持仓数量与经券商或模拟接口确认的有效保护数量对账，标注覆盖、不足或无法确认，并关联最近一次失败事件。先核实现有实现和接口能力，避免重复建设；仅在来源可靠时报告覆盖数量。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_account_snapshot.py",
+          "agents/_stop_fail_monitor.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_stop_protection_coverage.py"
+        ],
+        "tests_after": 1738,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261130-1",
+      "title": "基于 EVO-20261125-1 shadow 研究结论, 挑选候选 bearish signal 产品化为 live sell signal 的预注册 OOS",
+      "category": "research",
+      "status": "merged",
+      "problem": "卖出复盘 nature 显示 28/30 = 93.3% 卖出是机械止损, 仅 2/30 是主动信号卖出, 直接后果是 hindsight verdict 20/30 '难判断': 系统到止损触发前基本没有主动退出手段, 等价于把全部退出决策外包给单一价格阈值. EVO-20261125-1 已系统研究止损触发前 T-10..T-0 是否存在可用 bearish signal (只读, merged), 但研究结论尚未转化为可执行 sell signal.",
+      "logic": "若某个 shadow bearish signal 在历史止损事件 T-N 的出现与 T+5 价格进一步下跌方向一致, 说明它承载独立于止损价的预警价值, 可作为主动卖出候选; 否则不上线. 预注册前只挑 EVO-20261125-1 研究中 coverage ≥ 50% 且 T+5 方向符号稳定的 1-2 个候选, 严禁事后翻符号或换阈值 (feedback_data_snooping).",
+      "bloomberg_ref": "EQS (多条件选股筛选回测) + BQuant (研究→上线的流程管理, shadow 到 live 必须预注册)",
+      "test_plan": "预注册 (开发前落 json): 候选 signal 列表、训练期 2024-01-01~2025-12-31、样本外 2026-01-01~2026-06-30、PASS 阈值 (双期 T+5 下跌命中率 > 55% 且样本外不劣于训练期 -5pp, 双期 avg T+5 return 为负且样本外量级不弱于训练期 50%, 双期方向符号一致). 回测用 _backtest_missed_signals.py 现成 universe, 评估 run 落 backtest_verdicts.json. 仅当 PASS 且 EVO-20261125-1 的 live tracker (若有) 显示未明显衰减, 才进入 live. 失败即 verdict=failed, 永不上线且本次 OOS 数据作废 (feedback_data_snooping).",
+      "risk": "主动 sell signal 触发过早会提前锁定小亏、错过反弹 → 必须保持现有止损不动, 这是加法不是减法; 若 PASS 的候选过少 (0-1 个) 则不上线, 系统行为不变, 零风险回滚仅需从 config 关掉候选 flag.",
+      "effort": "M",
+      "created_at": "2026-11-30T08:05:58+00:00",
+      "evidence": [
+        "卖出复盘总结 nature: 强制调仓·机械止损 28 / 信号卖出 2 (n=30)",
+        "hindsight_verdict: 合理 9 / 难判断 20 / 不合理 1, '难判断'占 66.7% 直接反映退出证据链单薄",
+        "limitations 多次出现 '机械止损可能错过随后反弹', '未参考同时间的共振结构' (MSFT), '尾随止损是单一维度规则' (NXPI)",
+        "已有提案 EVO-20261125-1 (status=merged) 为 shadow 覆盖研究, 为本提案提供数据基础"
+      ],
+      "change": {
+        "files": [
+          "agents/_backtest_missed_signals.py",
+          "agents/research_validation.py",
+          "agents/backtest_verdicts.py"
+        ],
+        "description": "基于 EVO-20261125-1 产出候选清单, 新增一个 _backtest_bearish_shadow_preregistered.py (或复用 missed_signals 入口), 把候选 signal 的触发规则、evaluation window、PASS 判据 (训练期 2024-2025 + 样本外 2026H1 两期方向一致, 总 N≥30, T+5 下跌命中率显著高于 universe baseline 且样本外相对 baseline 不劣化 ≥ -1σ) 写死到 thesis_config/backtest_verdicts; 任何候选未通过就返回空清单、不进 live. 在验证通过前, decision_agent 不读取, paper_trader 不触发."
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_backtest_bearish_shadow_preregistered.py",
+          "agents/backtest_verdicts.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_bearish_shadow_preregistered.py"
+        ],
+        "tests_after": 1728,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261129-2",
+      "title": "sim_active_probe_after_claude_veto 按 'Claude × Codex AI gate 共识态' 2×2 细分 live 表现 tracker (只读扩展)",
+      "category": "research",
+      "status": "merged",
+      "problem": "INTC 这笔的根因不是止损执行, 而是 Claude HOLD + Codex demote WATCH_BUY 的 '双 veto' 下 sim_active_probe 仍建仓. EVO-20261122-1 已经 track 了 sim_active_probe 整体, 但没按 AI gate 共识 2×2 (双 veto / 仅 Claude veto / 仅 Codex veto / 两者皆 pass) 分桶统计止损率、持仓时长、盈亏分布. 没有这个细分, 我们现在无法回答 '双 veto 子集是否应保留 probe 入场' 这个问题, 下次 INTC 式 postmortem 会以同样原因反复发生.",
+      "logic": "沿用 EVO-20261122-1 的 tracker 数据面, 对每笔 probe 建仓读取建仓当时的 claude_gate 和 codex gate 状态, 落四个桶. 四个桶分别统计: N, 止损触发率, 持仓中位时长, 平均盈亏 (pct, $), 到止损前最大逆向 drawdown. 只读产出一张周报表 + 每笔 probe 建仓 snapshot 里加 gate_consensus_bucket 字段. 该结果是未来评估 '双 veto 子集是否应纳入 probe 入场' 的预注册检验素材, 本提案本身不改规则.",
+      "bloomberg_ref": "PORT / BTCA: 按决策维度子分组做归因, 定位规则在哪个子集产生负 edge",
+      "test_plan": "回放: 用最近 60 天所有 sim_active_probe 建仓 (含失败 / 成功 / 止损) 重新分桶, 验证 bucket 分配与原始 gate 文本一致 (sample 10 笔人工核对). 聚合输出: 各 bucket N ≥ 阈值 (如 ≥3) 才显示比率, N 不足标 insufficient_data. 不触发任何规则改动. 预注册: 若双 veto 桶 N≥15 且止损率显著高于其余 (差值绝对值 ≥ 20 pp 且两个滚动窗口方向一致), 下一步才提'收窄 probe 入场门'的交易规则提案, 届时再走完整 OOS 预注册.",
+      "risk": "低. 只读, 不改入场 / 止损逻辑. 风险是 gate 字段在历史 snapshot 里不全 — 没有就标 missing, 不编造, 不影响统计 denominator.",
+      "effort": "S",
+      "created_at": "2026-11-29T08:01:07+00:00",
+      "evidence": [
+        "INTC limitations: '两个独立 AI gate (Claude + Codex) 已 HOLD / demote WATCH_BUY, 但规则仍以 sim_active_probe_after_claude_veto 产生主动试探仓建仓, 止损是建仓动作本身是否应该发生的二阶后果, 复盘应回看建仓规则'",
+        "已有 EVO-20261118-1 (merged): probe 入场门已扩展覆盖 WATCH_BUY 中间档",
+        "已有 EVO-20261122-1 (merged): sim_active_probe live tracker, 但未按 AI gate 共识态分桶"
+      ],
+      "change": {
+        "files": [
+          "agents/_probe_veto_live_tracker.py",
+          "agents/probe_entry_quality_research.py"
+        ],
+        "description": "在 _probe_veto_live_tracker 读写路径加 gate_consensus_bucket = (claude_decision, codex_decision) 的二维分组, 周报新增 per-bucket 止损率/盈亏/样本数表. 建仓快照 (EVO-20261119-1) 若已含 Claude + Codex 决策字段则复用, 没有则在 postmortem cross-link (EVO-20261123-1) 里补读. 不改 probe 入场规则本身."
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_probe_veto_live_tracker.py",
+          "agents/probe_entry_quality_research.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_probe_veto_gate_consensus.py",
+          "agents/tests/test_probe_veto_live_tracker.py"
+        ],
+        "tests_after": 1693,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261129-1",
+      "title": "止损复盘里对 '超卖共振 / 高概率反弹' narrative 自动标注关联 research verdict (passed / failed / inconclusive) + EVO-id 链接",
+      "category": "dashboard",
+      "status": "merged",
+      "problem": "postmortem 里 RSI/CCI/%B 极度超卖和 '★★★ 极强多头共振' 被中性叙述, 读者看不出系统其实已经知道这是未通过验证的假设, 容易误读成 '机械止损卖在底部'. INTC 这笔明确对应 EVO-20261028-1 超卖证据 passed=false (research_only), 该状态当前只在 verdict 文件里, postmortem 没显式引用.",
+      "logic": "backtest_verdicts.py 已经把 research 结论落盘 (closed_loop_architecture 的核心), postmortem 生成器只需按关键词 (oversold/bounce/overheated/reversal/消息反转 等) 和涉及指标 (RSI/CCI/BIAS/%B) 去 join 对应 EVO verdict, 把 passed/failed/inconclusive + 最近一次 OOS 结果 + 样本数 以 banner 形式贴在超卖段旁边. 只读、不改决策、不改规则. 目标是让每次翻 postmortem 都能一眼看到 '这个 narrative 当前的 OOS 状态', 避免把未验证假设当成止损错误的证据反复出现在复盘总结里.",
+      "bloomberg_ref": "BQuant: 研究结论版本化, 并把 verdict 和使用该假设的下游工作流 (这里是 postmortem) 绑定呈现",
+      "test_plan": "单元: 构造 3 组 postmortem 输入 (含 passed / failed / inconclusive / 无匹配), 验证 banner 文本与 verdict 一致. 集成: 对最近 30 笔卖出 postmortem 做离线回放, 要求所有含 '超卖共振/反弹/★★★' 的 postmortem 至少命中 1 个 verdict banner, 且文本与原始 verdict 的 passed 字段一致; 对无 narrative 的 postmortem 不新增任何 banner (防误报). 回归: 旧 postmortem 文件内容不变, 新字段只在新生成的报告里出现.",
+      "risk": "低. 纯只读文本注解, 不进决策链路. 风险点是 verdict 关键词映射写错导致误标 — 用单元测试锁死映射表, 且不匹配时默认 inconclusive 而非 passed.",
+      "effort": "S",
+      "created_at": "2026-11-29T08:01:07+00:00",
+      "evidence": [
+        "INTC limitations: '【未验证假设】RSI 21 / CCI -266 / %B -0.23 … EVO-20261028-1 超卖证据不足 (passed=false, research_only)'",
+        "TQQQ limitations: '【未验证假设】机械退出可能错过随后反弹, 但超卖研究不能证明本次卖出错误'",
+        "NVDA limitations: '消息因果与超卖后的可执行改进均未获验证'",
+        "GLD limitations: '机械止损可能遇到后续反弹, 但没有证据证明此次应当例外'"
+      ],
+      "change": {
+        "files": [
+          "agents/_trade_postmortem.py",
+          "agents/trade_postmortem.py",
+          "agents/backtest_verdicts.py"
+        ],
+        "description": "在 postmortem 生成 technical/narrative 段落时, 扫描 narrative 关键词与涉及指标, 查 backtest_verdicts 的最新 passed/failed/inconclusive 和对应 EVO-id, 在原文旁加一条只读 banner: '[research state] EVO-20261028-1 oversold-bounce = failed (OOS N=…), 该叙述当前不构成止损例外理由'. 不存在匹配 verdict 时标 inconclusive. 不改决策和止损逻辑."
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_trade_postmortem.py",
+          "agents/backtest_verdicts.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_research_verdict_banner.py",
+          "agents/trade_postmortem.py"
+        ],
+        "tests_after": 1654,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261126-2",
+      "title": "按决策依赖梳理 critical 数据缺陷的影响范围",
+      "category": "research",
+      "status": "merged",
+      "problem": "文件级数据质量为 critical，但材料没有给出 13 个 critical 文件分别影响哪些决策、卖出复盘或研究，无法确定修复优先级。",
+      "logic": "将现有文件级缺陷与已有字段级审计结果、实际消费者和受影响历史决策关联，区分已确认影响、可能影响和无法判断。优先修复影响范围已确认且可复现的缺陷，不据此自动改变交易行为。",
+      "bloomberg_ref": "BQuant：研究数据可追溯与复现；告警与工作流",
+      "test_plan": "抽查全部 13 个 critical 文件的来源和状态，并对至少 3 个具备完整链路的样例核对字段、消费者及决策记录；对缺少链路的样例确认显示为未知。验证输出可复现，且不改变数据、交易规则或现有风控行为。",
+      "risk": "若历史依赖关系或决策记录不完整，只能列出潜在影响，不能推断实际交易损益；文件级缺陷数也不能直接代表受影响交易数。",
+      "effort": "M",
+      "created_at": "2026-11-26T07:53:37+00:00",
+      "evidence": [
+        "数据质量检查覆盖 35 个文件，其中 13 个为 critical、3 个为 warning。",
+        "USO 曾基于 stale 158.17 评分；TQQQ、NVDA 和 MSFT 的复盘也指出信号时效或一致性不足。",
+        "EVO-20261112-2 已合并字段级新鲜度审计，因此本提案只利用现有审计结果梳理影响，不重复建设时效审计。"
+      ],
+      "change": {
+        "files": [
+          "agents/data_quality.py",
+          "agents/_data_source_health.py"
+        ],
+        "description": "生成只读缺陷清单，列出文件、现有错误状态、关联字段和消费者、受影响决策或研究的可核验证据、首次及最近发现时间，以及证据缺口；复用现有审计结果，具体接入位置以核查为准。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_data_source_health.py",
+          "agents/data_quality.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_defect_impact_inventory.py"
+        ],
+        "tests_after": 1611,
+        "new_failures": []
+      }
+    },
+    {
+      "id": "EVO-20261126-1",
+      "title": "核验日股与台股 404 修复的运行版本和残余调用链",
+      "category": "infra",
+      "status": "merged",
+      "problem": "同类数据源路由修正已标记合并，但最近日志仍出现日股和台股 quoteSummary 404；现有材料不足以判断是修复后复发、旧版本运行或日志与部署时序不一致。",
+      "logic": "先按时间和版本核对修复是否进入实际运行路径，再以脱敏调用链确定错误来源；只有确认存在未覆盖路径或部署缺口时，才针对根因提出最小修复。单次 404 本身不能证明标的代码无效或数据供应商不可用。",
+      "bloomberg_ref": "告警与工作流：数据源健康监控和问题留痕",
+      "test_plan": "用两条日志对应的代码和时间重建路由，核对部署版本与修复生效时间；分别以可控的成功、404 和暂时性故障响应验证状态记录及路由行为，并检查其他市场路由没有改变。无法重现时保留未知状态，不将问题标记为已解决。",
+      "risk": "历史日志可能缺少版本或调用上下文，导致无法确认因果；数据源可用性也可能随时间变化。",
+      "effort": "S",
+      "created_at": "2026-11-26T07:53:37+00:00",
+      "evidence": [
+        "2026-11-25 日志对 3688.T 和 6488.TW 分别返回 quoteSummary 404。",
+        "EVO-20261122-2 的标题为“日股/台股 symbol 404 的调用链溯源与数据源路由修正”，状态为 merged；材料未提供实际部署版本和修复验收证据。"
+      ],
+      "change": {
+        "files": [
+          "agents/_data_source_health.py",
+          "agents/data_feeds.py",
+          "agents/instrument_registry.py"
+        ],
+        "description": "先只读核对两条日志对应的运行版本、调用方、资产类型、路由选择和请求时间，并与已合并修复及其验收结果对照。若确认存在未覆盖路径，再单独提交针对性修复；具体文件以调用链核验结果为准。"
+      },
+      "dev_report": {
+        "changed_files": [
+          "agents/_data_source_health.py",
+          "agents/data_feeds.py",
+          "agents/instrument_registry.py",
+          "agents/signals/backtest_verdicts/sim_active_probe_after_claude_veto.json",
+          "agents/tests/test_404_route_audit.py"
+        ],
+        "tests_after": 1596,
+        "new_failures": []
+      }
+    }
+  ],
+  "review_summary": {
+    "ts": "2026-12-24T09:19:57+00:00",
+    "summary": "30 笔卖出里 28 笔是机械止损，只有 2 笔是信号卖出，说明离场几乎全靠止损兜底。事后判断有 21 笔“难判断”、8 笔“合理”、1 笔“不合理”。反复出现的缺口有三类：成交偏离说不清原因，消息面证据不足，“卖在超卖区、随后会反弹”一直是未验证假设。为回答第三类问题而上线的 T+10 事后标签和止损成绩单目前没有产出：最新报告里 30 笔全是 pending，成绩单样本为 0，连 10 月 30 日卖出的 SOXL 也没有标签。止损后的买回拦截已累计 282 次，但效果没有统计过，而且守卫读不到止损线时会静默放行。本次 3 条提案都针对这些问题，不放松任何止损、现金纪律或风控门。"
+  },
+  "weekly_cap": 7
+}

@@ -1,0 +1,133 @@
+{
+  "ticker": "XLV",
+  "sector": "医疗保健（制药/生物科技/医疗器械/管理式医疗）",
+  "business": "XLV 追踪标普500医疗保健板块，前十大持仓包括 LLY、UNH、JNJ、ABBV、MRK、TMO、ABT、ISRG、AMGN、DHR，覆盖创新药、医疗器械、生命科学工具和医保服务。",
+  "upstream": [
+    {
+      "name": "Thermo Fisher Scientific",
+      "ticker": "TMO",
+      "note": "提供实验室仪器、试剂耗材、临床试验外包（PPD）和药品 CDMO（Patheon）；它本身也是 XLV 的主要持仓",
+      "weight": 85,
+      "confidence": "high"
+    },
+    {
+      "name": "WuXi AppTec（药明康德）",
+      "ticker": "603259.SS",
+      "note": "为大药企提供小分子 CRDMO、早期研发和中间体生产，客户集中在美国大型药企；受《生物安全法》风险影响",
+      "weight": 70,
+      "confidence": "medium"
+    },
+    {
+      "name": "Lonza",
+      "ticker": null,
+      "note": "提供生物药和细胞基因治疗的 CDMO 服务（在瑞士上市，不在给定的可填 ticker 市场内）",
+      "weight": 65,
+      "confidence": "medium"
+    },
+    {
+      "name": "Danaher",
+      "ticker": "DHR",
+      "note": "提供生物工艺设备（Cytiva）、生命科学仪器和诊断平台（Beckman/Cepheid）",
+      "weight": 60,
+      "confidence": "high"
+    },
+    {
+      "name": "West Pharmaceutical Services",
+      "ticker": "WST",
+      "note": "提供注射剂包装、胶塞和自动注射器组件，GLP-1 注射笔需求带动明显",
+      "weight": 50,
+      "confidence": "medium"
+    },
+    {
+      "name": "Samsung Biologics",
+      "ticker": null,
+      "note": "提供大规模单抗代工产能（在韩国上市，不在给定的可填 ticker 市场内）",
+      "weight": 45,
+      "confidence": "medium"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "美国联邦医保 CMS（Medicare/Medicaid）",
+      "ticker": null,
+      "note": "美国最大的单一支付方，覆盖处方药（Part D）、医院和器械报销；IRA 药价谈判直接影响药企收入",
+      "weight": 90,
+      "confidence": "high"
+    },
+    {
+      "name": "McKesson",
+      "ticker": "MCK",
+      "note": "美国最大的药品批发分销商，把品牌药和专科药分发到药房和医院",
+      "weight": 75,
+      "confidence": "high"
+    },
+    {
+      "name": "Cencora（原 AmerisourceBergen）",
+      "ticker": "COR",
+      "note": "药品批发分销商，专科药和肿瘤药渠道占比高",
+      "weight": 70,
+      "confidence": "high"
+    },
+    {
+      "name": "Cardinal Health",
+      "ticker": "CAH",
+      "note": "药品批发和医疗耗材分销",
+      "weight": 60,
+      "confidence": "high"
+    },
+    {
+      "name": "CVS Health（Caremark PBM）",
+      "ticker": "CVS",
+      "note": "PBM 处方目录准入和零售药房渠道，决定药品报销覆盖",
+      "weight": 55,
+      "confidence": "high"
+    },
+    {
+      "name": "HCA Healthcare",
+      "ticker": "HCA",
+      "note": "美国最大的医院运营商，采购器械（如 ISRG 手术机器人）、耗材和住院用药",
+      "weight": 40,
+      "confidence": "medium"
+    }
+  ],
+  "peers": [
+    {
+      "name": "Vanguard Health Care ETF",
+      "ticker": "VHT",
+      "note": "美股医疗全市场 ETF，含中小盘，和 XLV 直接竞争",
+      "confidence": "high"
+    },
+    {
+      "name": "iShares U.S. Healthcare ETF",
+      "ticker": "IYH",
+      "note": "美股医疗板块 ETF，权重构成接近 XLV",
+      "confidence": "high"
+    },
+    {
+      "name": "iShares Biotechnology ETF",
+      "ticker": "IBB",
+      "note": "生物科技子行业 ETF，研发管线风险敞口更高",
+      "confidence": "high"
+    },
+    {
+      "name": "SPDR S&P Biotech ETF",
+      "ticker": "XBI",
+      "note": "等权重的中小盘生物科技 ETF，比 XLV 风险偏好更高、beta 更大",
+      "confidence": "high"
+    },
+    {
+      "name": "iShares U.S. Medical Devices ETF",
+      "ticker": "IHI",
+      "note": "医疗器械子行业 ETF，和 XLV 的器械持仓（ISRG/ABT/SYK/BSX）重叠",
+      "confidence": "medium"
+    }
+  ],
+  "generated_at": "2026-12-21T09:03:44.961476+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-21T18:03:44.967924",
+    "age_sec": 469774,
+    "stale": false,
+    "refreshing": false
+  }
+}

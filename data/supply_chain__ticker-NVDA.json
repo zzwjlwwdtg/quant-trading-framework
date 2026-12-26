@@ -1,0 +1,133 @@
+{
+  "ticker": "NVDA",
+  "sector": "半导体设计（AI加速计算/GPU）",
+  "business": "设计并销售数据中心AI加速器（GPU）、网络互连与整机柜系统，并以CUDA软件生态绑定客户，同时覆盖游戏、专业可视化、汽车与机器人市场。",
+  "upstream": [
+    {
+      "name": "台积电",
+      "ticker": "TSM",
+      "note": "先进制程晶圆代工及CoWoS先进封装，GPU核心产能来源",
+      "weight": 95,
+      "confidence": "high"
+    },
+    {
+      "name": "SK海力士",
+      "ticker": null,
+      "note": "HBM高带宽内存主力供应商（韩国上市 000660.KS）",
+      "weight": 85,
+      "confidence": "high"
+    },
+    {
+      "name": "美光科技",
+      "ticker": "MU",
+      "note": "HBM、GDDR及LPDDR内存供应",
+      "weight": 60,
+      "confidence": "high"
+    },
+    {
+      "name": "三星电子",
+      "ticker": null,
+      "note": "HBM/GDDR内存供应及部分晶圆代工（韩国上市 005930.KS）",
+      "weight": 55,
+      "confidence": "high"
+    },
+    {
+      "name": "鸿海精密（富士康）",
+      "ticker": "2317.TW",
+      "note": "AI服务器与GB系列整机柜的组装、测试代工",
+      "weight": 55,
+      "confidence": "high"
+    },
+    {
+      "name": "安费诺",
+      "ticker": "APH",
+      "note": "机柜内高速铜缆背板与连接器",
+      "weight": 30,
+      "confidence": "medium"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "微软",
+      "ticker": "MSFT",
+      "note": "采购GPU用于Azure云AI算力及OpenAI等模型训练推理",
+      "weight": 90,
+      "confidence": "medium"
+    },
+    {
+      "name": "Meta",
+      "ticker": "META",
+      "note": "采购GPU用于大模型训练、推荐系统与广告推理",
+      "weight": 80,
+      "confidence": "medium"
+    },
+    {
+      "name": "亚马逊",
+      "ticker": "AMZN",
+      "note": "AWS GPU云实例，同时自研Trainium形成部分替代",
+      "weight": 75,
+      "confidence": "medium"
+    },
+    {
+      "name": "谷歌",
+      "ticker": "GOOGL",
+      "note": "Google Cloud GPU实例，同时自研TPU形成部分替代",
+      "weight": 70,
+      "confidence": "medium"
+    },
+    {
+      "name": "甲骨文",
+      "ticker": "ORCL",
+      "note": "OCI大规模GPU集群，承接OpenAI等AI算力合同",
+      "weight": 65,
+      "confidence": "medium"
+    },
+    {
+      "name": "CoreWeave",
+      "ticker": "CRWV",
+      "note": "GPU专业云服务商，采购GPU对外出租算力，英伟达亦为其股东",
+      "weight": 50,
+      "confidence": "medium"
+    }
+  ],
+  "peers": [
+    {
+      "name": "AMD",
+      "ticker": "AMD",
+      "note": "Instinct系列数据中心GPU及游戏GPU直接竞争",
+      "confidence": "high"
+    },
+    {
+      "name": "博通",
+      "ticker": "AVGO",
+      "note": "为云厂商定制AI ASIC，并在以太网交换芯片上竞争",
+      "confidence": "high"
+    },
+    {
+      "name": "英特尔",
+      "ticker": "INTC",
+      "note": "数据中心CPU、AI加速器及PC显卡竞争",
+      "confidence": "high"
+    },
+    {
+      "name": "迈威尔科技",
+      "ticker": "MRVL",
+      "note": "定制AI芯片与数据中心互连竞争",
+      "confidence": "medium"
+    },
+    {
+      "name": "华为（昇腾）",
+      "ticker": null,
+      "note": "中国市场AI加速芯片的国产替代竞争，未上市",
+      "confidence": "high"
+    }
+  ],
+  "generated_at": "2026-12-26T13:33:34.457680+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-26T22:33:34.477196",
+    "age_sec": 21584,
+    "stale": false,
+    "refreshing": false
+  }
+}

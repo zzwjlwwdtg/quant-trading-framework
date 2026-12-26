@@ -1,0 +1,133 @@
+{
+  "ticker": "SOXL",
+  "sector": "半导体（3倍做多杠杆ETF）",
+  "business": "Direxion 每日三倍做多半导体 ETF，追踪 NYSE 半导体指数（ICE Semiconductor）的单日 3 倍表现，成分涵盖英伟达、博通、AMD 等美股半导体设计、制造与设备龙头；以下按其底层半导体产业链分析。",
+  "upstream": [
+    {
+      "name": "台积电",
+      "ticker": "TSM",
+      "note": "为英伟达、AMD、博通、高通等提供先进制程晶圆代工与 CoWoS 先进封装",
+      "weight": 95,
+      "confidence": "high"
+    },
+    {
+      "name": "阿斯麦",
+      "ticker": "ASML",
+      "note": "提供 EUV/DUV 光刻机，先进制程的关键瓶颈设备",
+      "weight": 85,
+      "confidence": "high"
+    },
+    {
+      "name": "SK海力士",
+      "ticker": null,
+      "note": "提供 AI 加速器所需的 HBM 高带宽内存（主要在韩国上市）",
+      "weight": 80,
+      "confidence": "medium"
+    },
+    {
+      "name": "东京电子",
+      "ticker": "8035.T",
+      "note": "提供涂胶显影、刻蚀、沉积等前道设备",
+      "weight": 60,
+      "confidence": "medium"
+    },
+    {
+      "name": "新思科技",
+      "ticker": "SNPS",
+      "note": "提供芯片设计 EDA 软件与接口 IP",
+      "weight": 55,
+      "confidence": "medium"
+    },
+    {
+      "name": "信越化学",
+      "ticker": "4063.T",
+      "note": "提供硅片与光刻胶等关键半导体材料",
+      "weight": 50,
+      "confidence": "medium"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "微软",
+      "ticker": "MSFT",
+      "note": "采购 GPU 与网络芯片，用于 Azure 云与 AI 数据中心",
+      "weight": 90,
+      "confidence": "medium"
+    },
+    {
+      "name": "亚马逊",
+      "ticker": "AMZN",
+      "note": "采购 GPU/CPU 及定制芯片相关服务，用于 AWS 数据中心",
+      "weight": 85,
+      "confidence": "medium"
+    },
+    {
+      "name": "谷歌",
+      "ticker": "GOOGL",
+      "note": "与博通合作开发 TPU，并采购 GPU 用于云与 AI 训练推理",
+      "weight": 85,
+      "confidence": "medium"
+    },
+    {
+      "name": "Meta",
+      "ticker": "META",
+      "note": "采购 GPU 与定制 ASIC，用于 AI 训练及推荐系统",
+      "weight": 80,
+      "confidence": "medium"
+    },
+    {
+      "name": "苹果",
+      "ticker": "AAPL",
+      "note": "采购高通基带、博通射频与无线连接芯片等，用于 iPhone 等终端",
+      "weight": 65,
+      "confidence": "high"
+    },
+    {
+      "name": "戴尔科技",
+      "ticker": "DELL",
+      "note": "采购 GPU/CPU 与存储芯片，用于 AI 服务器和 PC 整机",
+      "weight": 60,
+      "confidence": "medium"
+    }
+  ],
+  "peers": [
+    {
+      "name": "ProShares 两倍做多半导体 ETF",
+      "ticker": "USD",
+      "note": "2 倍做多半导体的杠杆 ETF，杠杆较低且英伟达权重更集中",
+      "confidence": "high"
+    },
+    {
+      "name": "VanEck 半导体 ETF",
+      "ticker": "SMH",
+      "note": "无杠杆半导体 ETF，台积电与英伟达权重较高，争夺同类行业配置资金",
+      "confidence": "high"
+    },
+    {
+      "name": "iShares 半导体 ETF",
+      "ticker": "SOXX",
+      "note": "追踪同一指数的无杠杆版本，适合较长期持有",
+      "confidence": "high"
+    },
+    {
+      "name": "Direxion 每日三倍做空半导体 ETF",
+      "ticker": "SOXS",
+      "note": "同一发行商的 3 倍反向产品，为对手方向的交易工具",
+      "confidence": "high"
+    },
+    {
+      "name": "ProShares 三倍做多纳斯达克100 ETF",
+      "ticker": "TQQQ",
+      "note": "3 倍做多科技股宽基，争夺同类高杠杆交易资金",
+      "confidence": "medium"
+    }
+  ],
+  "generated_at": "2026-12-26T13:33:35.129267+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-26T22:33:35.142013",
+    "age_sec": 21584,
+    "stale": false,
+    "refreshing": false
+  }
+}

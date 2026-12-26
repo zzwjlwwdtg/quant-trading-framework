@@ -1,0 +1,76 @@
+{
+  "ts": "2026-12-26T17:33:03.894656+00:00",
+  "factors": [
+    {
+      "arrow": "·",
+      "name": "WTI 油价",
+      "direction": "neutral",
+      "weight": 1,
+      "value": "$80.93 (20d -3.3%)",
+      "hint": "美国基准油价 20 天大幅涨跌指示供需变化"
+    },
+    {
+      "arrow": "▲",
+      "name": "Brent-WTI 价差",
+      "direction": "bullish",
+      "weight": 1,
+      "value": "$9.87 (Brent $90.8 - WTI $80.93)",
+      "hint": "正常 $2-6；>$7 = 供应紧张利多，接近 0 = 美国供应过剩利空"
+    },
+    {
+      "arrow": "·",
+      "name": "XLE 能源板块",
+      "direction": "neutral",
+      "weight": 1,
+      "value": "XLE +2.6% vs SPY +3.6% (差 -1.0pp)",
+      "hint": "能源股跑赢大盘 = 市场认可油价上行；跑输 = 不信任"
+    },
+    {
+      "arrow": "·",
+      "name": "美元指数 DXY",
+      "direction": "neutral",
+      "weight": 1,
+      "value": "106.06 (5d +0.0%)",
+      "hint": "油以美元计价，美元升值 = 油价承压。DXY 5d +2% = 利空油"
+    },
+    {
+      "arrow": "▼",
+      "name": "美国汽油零售价",
+      "direction": "bearish",
+      "weight": 1,
+      "value": "$3.32/gal (4周 -8.7%)",
+      "hint": "零售汽油价 = 需求端信号。上涨 3%+ = 需求强劲支撑油价 / 下跌 = 需求疲软利空"
+    },
+    {
+      "arrow": "·",
+      "name": "OVX 油价波动率",
+      "direction": "neutral",
+      "weight": 1,
+      "value": "36.79 · 偏高（35-45），关注",
+      "hint": "OVX = CBOE 原油 ETF 波动率指数（类似 VIX）。低=平稳利多，高=恐慌利空"
+    },
+    {
+      "arrow": "·",
+      "name": "地缘 tag",
+      "direction": "info",
+      "weight": 0,
+      "value": "snapshot 里 oil/OPEC/Iran/Hormuz 关键词 x1",
+      "hint": "有相关地缘讨论 → 查看 Trump signal / 新闻。此项不计入 score"
+    }
+  ],
+  "direction": "neutral",
+  "score": 0,
+  "notes": [
+    "综合 score=+0，多因子分歧，观察后续"
+  ],
+  "price": 80.93,
+  "pct_5d": -0.71,
+  "pct_20d": -3.29,
+  "source": "WTI 期货 (CL=F) 主 + 5 因子",
+  "_meta": {
+    "cached_at": "2026-12-27T02:33:05.634755",
+    "age_sec": 7197,
+    "stale": true,
+    "refreshing": true
+  }
+}
