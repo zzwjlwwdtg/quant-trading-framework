@@ -1,0 +1,133 @@
+{
+  "ticker": "AAPL",
+  "sector": "消费电子/智能硬件与服务",
+  "business": "设计并销售 iPhone、Mac、iPad 及可穿戴设备，并通过 App Store、广告、云与支付等服务业务变现庞大的装机用户群",
+  "upstream": [
+    {
+      "name": "台积电",
+      "ticker": "TSM",
+      "note": "独家代工 A 系列/M 系列自研芯片的先进制程与封装",
+      "weight": 95,
+      "confidence": "medium"
+    },
+    {
+      "name": "鸿海精密（富士康）",
+      "ticker": "2317.TW",
+      "note": "iPhone 最主要的组装代工厂，产能分布于中国大陆与印度",
+      "weight": 88,
+      "confidence": "medium"
+    },
+    {
+      "name": "三星电子",
+      "ticker": null,
+      "note": "供应 OLED 面板（三星显示）及 DRAM/NAND 存储，主板在韩国上市",
+      "weight": 72,
+      "confidence": "medium"
+    },
+    {
+      "name": "博通",
+      "ticker": "AVGO",
+      "note": "供应 FBAR 射频滤波器及无线连接等元件，双方签有多年供货协议",
+      "weight": 60,
+      "confidence": "medium"
+    },
+    {
+      "name": "索尼集团",
+      "ticker": "SONY",
+      "note": "供应 iPhone 摄像头 CMOS 图像传感器",
+      "weight": 55,
+      "confidence": "medium"
+    },
+    {
+      "name": "高通",
+      "ticker": "QCOM",
+      "note": "供应 5G 基带芯片，正被苹果自研 C 系列基带逐步替代",
+      "weight": 45,
+      "confidence": "medium"
+    }
+  ],
+  "downstream": [
+    {
+      "name": "全球个人消费者（直营零售店与官网）",
+      "ticker": null,
+      "note": "直接购买硬件与订阅服务，10-K 披露直营渠道约占净销售额四成",
+      "weight": 90,
+      "confidence": "high"
+    },
+    {
+      "name": "Alphabet（谷歌）",
+      "ticker": "GOOGL",
+      "note": "支付 Safari 默认搜索流量分成，是服务业务的重要高毛利收入来源",
+      "weight": 60,
+      "confidence": "medium"
+    },
+    {
+      "name": "Verizon",
+      "ticker": "VZ",
+      "note": "运营商渠道，采购 iPhone 等设备搭配合约套餐销售",
+      "weight": 50,
+      "confidence": "medium"
+    },
+    {
+      "name": "AT&T",
+      "ticker": "T",
+      "note": "运营商渠道，以补贴和分期方式销售 iPhone",
+      "weight": 47,
+      "confidence": "medium"
+    },
+    {
+      "name": "T-Mobile US",
+      "ticker": "TMUS",
+      "note": "运营商渠道，以换机优惠带动 iPhone 销售",
+      "weight": 45,
+      "confidence": "medium"
+    },
+    {
+      "name": "百思买",
+      "ticker": "BBY",
+      "note": "第三方零售渠道，采购 Mac、iPad、iPhone 及配件转售",
+      "weight": 30,
+      "confidence": "medium"
+    }
+  ],
+  "peers": [
+    {
+      "name": "三星电子",
+      "ticker": null,
+      "note": "高端智能手机、平板与可穿戴设备的全球主要对手",
+      "confidence": "medium"
+    },
+    {
+      "name": "Alphabet（谷歌）",
+      "ticker": "GOOGL",
+      "note": "Android 与 iOS 生态、应用商店、Pixel 手机及端侧 AI 竞争",
+      "confidence": "medium"
+    },
+    {
+      "name": "微软",
+      "ticker": "MSFT",
+      "note": "Windows PC 生态、Surface 设备、云存储与生产力服务竞争",
+      "confidence": "medium"
+    },
+    {
+      "name": "小米集团",
+      "ticker": "1810.HK",
+      "note": "中国及新兴市场的智能手机、平板、可穿戴与 IoT 生态竞争",
+      "confidence": "medium"
+    },
+    {
+      "name": "华为",
+      "ticker": null,
+      "note": "中国高端手机市场及鸿蒙生态竞争，未上市",
+      "confidence": "medium"
+    }
+  ],
+  "generated_at": "2026-12-27T09:33:32.278709+00:00",
+  "source": "claude",
+  "_meta": {
+    "cached_at": "2026-12-27T18:33:32.279716",
+    "age_sec": 482390,
+    "stale": false,
+    "refreshing": false
+  }
+}

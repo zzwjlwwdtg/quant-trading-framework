@@ -1,0 +1,650 @@
+{
+  "schema_version": 1,
+  "generated_at": "2027-01-01T21:14:07.764418+00:00",
+  "session_date_et": "2027-01-01",
+  "refresh_sec": 1800,
+  "monitoring_scope": [
+    "QQQ",
+    "SMH",
+    "SOXX",
+    "MU",
+    "GLD",
+    "MSFT",
+    "GOOGL",
+    "AAPL",
+    "NVDA",
+    "TSLA",
+    "LITE",
+    "NBIS",
+    "KLAC",
+    "AMAT",
+    "SPY"
+  ],
+  "method": "small_universe_option_chain_delta",
+  "limitations": [
+    "snapshot last-vs-NBBO is a heuristic, not authoritative trade direction",
+    "multi-leg detection is conservative without exchange execution identifiers",
+    "open-interest confirmation is available on the next session",
+    "snapshot-only scores are capped at 69"
+  ],
+  "sources": {
+    "QQQ": {
+      "spot": 662.52001953125,
+      "spot_change_pct": -1.06,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-04",
+        "2027-01-05",
+        "2027-01-06",
+        "2027-01-07",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-05-21",
+        "2027-09-17",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-03-17",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "SMH": {
+      "spot": 431.0400085449219,
+      "spot_change_pct": -1.4,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-04",
+        "2027-01-06",
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-05-21",
+        "2027-08-20",
+        "2027-09-17",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "SOXX": {
+      "spot": 135.6699981689453,
+      "spot_change_pct": -1.56,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-06-17",
+        "2027-07-16",
+        "2027-09-17",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "MU": {
+      "spot": 680.030029296875,
+      "spot_change_pct": -2.61,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-04",
+        "2027-01-06",
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-05-21",
+        "2027-07-16",
+        "2027-08-20",
+        "2027-09-17",
+        "2027-11-19",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "GLD": {
+      "spot": 326.8800048828125,
+      "spot_change_pct": 1.44,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-04",
+        "2027-01-05",
+        "2027-01-06",
+        "2027-01-07",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-05-21",
+        "2027-09-17",
+        "2027-11-19",
+        "2028-01-21",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "MSFT": {
+      "spot": 457.30999755859375,
+      "spot_change_pct": -1.05,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-04",
+        "2027-01-06",
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-05-21",
+        "2027-07-16",
+        "2027-08-20",
+        "2027-09-17",
+        "2027-11-19",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "GOOGL": {
+      "spot": 281.25,
+      "spot_change_pct": -0.28,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-04",
+        "2027-01-06",
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-05-21",
+        "2027-09-17",
+        "2027-11-19",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "AAPL": {
+      "spot": 337.3299865722656,
+      "spot_change_pct": -0.78,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-04",
+        "2027-01-06",
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-05-21",
+        "2027-07-16",
+        "2027-09-17",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-03-17",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "NVDA": {
+      "spot": 134.85000610351562,
+      "spot_change_pct": -1.33,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-04",
+        "2027-01-06",
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-05-21",
+        "2027-07-16",
+        "2027-09-17",
+        "2027-11-19",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "TSLA": {
+      "spot": 389.989990234375,
+      "spot_change_pct": 0.63,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-04",
+        "2027-01-06",
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-05-21",
+        "2027-09-17",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "LITE": {
+      "spot": 605.4400024414062,
+      "spot_change_pct": -2.41,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-06-17",
+        "2027-07-16",
+        "2027-09-17",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "NBIS": {
+      "spot": 85.94000244140625,
+      "spot_change_pct": -2.56,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-05-21",
+        "2027-07-16",
+        "2027-08-20",
+        "2027-09-17",
+        "2027-10-15",
+        "2027-11-19",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "KLAC": {
+      "spot": 134.24000549316406,
+      "spot_change_pct": -2.22,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-06-17",
+        "2027-09-17",
+        "2027-12-17",
+        "2028-01-21"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "AMAT": {
+      "spot": 286.239990234375,
+      "spot_change_pct": -1.68,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-08",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-06-17",
+        "2027-07-16",
+        "2027-09-17",
+        "2027-12-17",
+        "2028-01-21"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    },
+    "SPY": {
+      "spot": 723.4099731445312,
+      "spot_change_pct": -0.85,
+      "data_quality": "snapshot",
+      "scanned_expiries": [
+        "2027-01-04",
+        "2027-01-05",
+        "2027-01-06",
+        "2027-01-07",
+        "2027-01-15",
+        "2027-01-22",
+        "2027-02-05",
+        "2027-02-19",
+        "2027-03-19",
+        "2027-04-16",
+        "2027-04-30",
+        "2027-05-21",
+        "2027-09-17",
+        "2027-12-17",
+        "2028-01-21",
+        "2028-03-17",
+        "2028-06-16"
+      ],
+      "contracts_seen": 0,
+      "errors": []
+    }
+  },
+  "events": [],
+  "long_dated_events": [],
+  "positions": {
+    "TQQQ": {
+      "ticker": "TQQQ",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "QQQ"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "SOXL": {
+      "ticker": "SOXL",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "SMH",
+        "SOXX"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "DRAM": {
+      "ticker": "DRAM",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "MU",
+        "SMH"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "MULL": {
+      "ticker": "MULL",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "MU"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "GLD": {
+      "ticker": "GLD",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "GLD"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "MSFT": {
+      "ticker": "MSFT",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "MSFT"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "GOOGL": {
+      "ticker": "GOOGL",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "GOOGL"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "AAPL": {
+      "ticker": "AAPL",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "AAPL"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "NVDA": {
+      "ticker": "NVDA",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "NVDA"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "TSLA": {
+      "ticker": "TSLA",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "TSLA"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "LITE": {
+      "ticker": "LITE",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "LITE"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "NBIS": {
+      "ticker": "NBIS",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "NBIS",
+        "SMH"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "KLAC": {
+      "ticker": "KLAC",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "KLAC"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    },
+    "AMAT": {
+      "ticker": "AMAT",
+      "direction": "neutral",
+      "score": 0,
+      "bullish_score": 0,
+      "bearish_score": 0,
+      "action": "watch",
+      "sources": [
+        "AMAT"
+      ],
+      "confirming_sources": [],
+      "data_quality": "snapshot",
+      "score_cap": 69,
+      "top_events": [],
+      "explanation": "snapshot chain only; buy/sell side is heuristic and cannot trigger an automatic reduction"
+    }
+  },
+  "index_watch": {
+    "criteria": {
+      "option_type": "put",
+      "min_dte": 7,
+      "otm": true,
+      "min_premium_usd": 1000000.0,
+      "exclude_complex": true
+    },
+    "caveat": "期权链快照无法区分买方/卖方: 大额 put 可能是买保护(看跌/对冲), 也可能是卖 put(看多); 次日 OI 增加只证明是新开仓. 仅作监控, 不触发交易; 预测力待历史检验.",
+    "sources": {
+      "QQQ": {
+        "n_large_otm_puts": 0,
+        "large_otm_put_premium": 0,
+        "n_oi_confirmed": 0,
+        "put_call_premium_ratio_dte7plus": null,
+        "top": []
+      },
+      "SPY": {
+        "n_large_otm_puts": 0,
+        "large_otm_put_premium": 0,
+        "n_oi_confirmed": 0,
+        "put_call_premium_ratio_dte7plus": null,
+        "top": []
+      }
+    }
+  },
+  "age_sec": 8290.3,
+  "stale": false,
+  "status": "ready"
+}

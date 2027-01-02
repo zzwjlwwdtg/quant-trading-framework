@@ -1,0 +1,94 @@
+{
+  "current_target_range": "4.00-4.25",
+  "meetings": [
+    {
+      "date": "2027-01-27",
+      "days_until": 27,
+      "probabilities": {
+        "hold": 15,
+        "hike_25": 85
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "hawkish",
+      "as_of": "2026-12-30",
+      "confidence": "medium",
+      "note": "二手报道引用的 FedWatch 读数：会议纪要公布后约 85%（公布前 82%）。同期其他报道为 83-85%。hold 由 100 减 85 推得。"
+    },
+    {
+      "date": "2027-03-17",
+      "days_until": 76,
+      "probabilities": {
+        "hold": 38,
+        "hike_25": 62
+      },
+      "most_likely": "hike_25",
+      "consensus_direction": "hawkish",
+      "as_of": "2026-12-30",
+      "confidence": "low",
+      "note": "来源只写 3 月加息概率 62%，未说明是单次会议还是累计口径；此处按单次会议理解，hold 为推算值。另一份约 12 月 10 日的累计分布为：4.00-4.25 占 3.0%，4.25-4.50 占 31.5%，4.50-4.75 占 65.5%。"
+    },
+    {
+      "date": "2027-04-28",
+      "days_until": 118,
+      "probabilities": null,
+      "most_likely": null,
+      "consensus_direction": null,
+      "as_of": null,
+      "confidence": "low",
+      "note": "没有找到可用的最新数据。仅见约 12 月 10 日的部分读数（hold 约 64.5%，hike 约 20.5%），合计不足 100% 且已过时，因此不填。"
+    }
+  ],
+  "implied_terminal_rate": "4.50-4.75",
+  "implied_terminal_date": "2027-Q2",
+  "data_snapshot_date": "2026-12-30",
+  "recent_event_impact": "12/30 公布的 12 月 FOMC 会议纪要偏鹰，1 月加息概率由 82% 小幅升至 85%。",
+  "commentary": "市场预期 1 月大概率再加息 25bp；11 月核心 PCE 同比 3.4%（环比 0.2%），截至 12/19 当周初请失业金 18.1 万，通胀偏高、就业偏紧的组合支持加息预期，但未找到这两项数据带来的具体概率变动。11 月 NFP/CPI 发布于 7 天窗口之前，本次未核实其数值及影响；下一个关键数据是 1/13 的 CPI。",
+  "data_limitations": [
+    "未直接读取 CME FedWatch 官网：网页抓取工具没有获得权限，全部数字来自搜索结果摘要中的二手报道。",
+    "data_snapshot_date 对应 1 月和 3 月的读数；终点利率来自约 6 天前的 Globicus 页面（峰值中点约 4.58%，约在 2027 年 6 月），早于 12/30 会议纪要。",
+    "只有 2 次会议给出了概率，未达到要求的 3-4 次。用于自动决策前，请在 CME 官网复核。"
+  ],
+  "sources": [
+    {
+      "url": "https://fxstreet.com/news/british-pound-tests-12700-as-bears-gain-momentum-after-fed-minutes-202612301949",
+      "type": "news_citing_fedwatch"
+    },
+    {
+      "url": "https://www.cnbc.com/2026/12/30/briefing-room-fed-reserve-minutes-rates.html",
+      "type": "news_citing_fedwatch"
+    },
+    {
+      "url": "https://fxstreet.com/news/fomc-minutes-set-to-reinforce-hawkish-fed-expectations-202612301500",
+      "type": "news_fomc_minutes"
+    },
+    {
+      "url": "https://www.investing.com/central-banks/fed-rate-monitor",
+      "type": "rate_monitor"
+    },
+    {
+      "url": "https://globicus.com/fed-rate-odds-what-markets-expect/",
+      "type": "aggregator"
+    },
+    {
+      "url": "https://dextrading.com/academy/fed-interest-rates-2027-prediction",
+      "type": "aggregator"
+    },
+    {
+      "url": "https://cnbc.com/2026/12/28/treasury-yields-holiday-week.html",
+      "type": "news_market"
+    },
+    {
+      "url": "https://economyfacts.us/releases/fomc/2026-12",
+      "type": "fomc_decision"
+    }
+  ],
+  "confidence": "medium",
+  "source_via": "claude_cli_websearch",
+  "fetched_at": "2026-12-30T20:34:00+00:00",
+  "_meta": {
+    "cached_at": "2026-12-31T05:34:00.934974",
+    "age_sec": 35943,
+    "stale": true,
+    "refreshing": true
+  }
+}

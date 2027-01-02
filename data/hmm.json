@@ -1,0 +1,44 @@
+{
+  "exists": true,
+  "label": "bull_normal",
+  "prob": 0.999,
+  "state": 1,
+  "ts": "2026-12-31T23:22:50.345357",
+  "state_probs": {
+    "0": 0.001,
+    "1": 0.999,
+    "2": 0.0,
+    "3": 0.0
+  },
+  "scope": "slow_macro_background",
+  "warning": "慢周期背景，不是当前买入或加仓信号",
+  "trading": {
+    "regime": "neutral",
+    "regime_zh": "日线中性",
+    "base_regime": "neutral",
+    "style": {
+      "style": "mixed",
+      "style_zh": "方向不明",
+      "chop_score": 1,
+      "is_choppy": false,
+      "reason": "净涨跌小但路径反复",
+      "metrics": {
+        "pct_5d": 0.12,
+        "pct_20d": -0.96,
+        "dist_ma20_pct": 1.16,
+        "dist_ma50_pct": -0.69,
+        "efficiency_10": 0.618,
+        "efficiency_20": 0.053,
+        "adx_14": 20.5,
+        "reversal_count_10d": 3,
+        "ma20_crossings_10d": 1,
+        "atr_5_20_ratio": 0.643
+      },
+      "policy_note": "方向不明：按中性环境处理"
+    },
+    "date": "2026-12-31",
+    "expected_date": "2027-01-04",
+    "stale": true,
+    "ts": "2026-12-31T14:22:49.862574+00:00"
+  }
+}
